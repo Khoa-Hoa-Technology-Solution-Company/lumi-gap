@@ -738,6 +738,7 @@ async function buildPriorSubmittedFeedback(params: {
           performanceLevelId: r.performanceLevelId ?? undefined,
           score: r.score ?? undefined,
           notApplicable: r.notApplicable,
+          scopeStatus: r.scopeStatus ?? undefined,
         };
       })
       .sort((a, b) => a.order - b.order)
@@ -856,6 +857,13 @@ export const reviewService = {
     const request = assignment.reviewRequestId ? await prisma.reviewRequest.findUnique({ where: { id: assignment.reviewRequestId } }) : null;
     if (assignment.reviewRequestId && (!request || !["ACCEPTED", "IN_REVIEW", "RESUBMITTED", "REVISION_REQUESTED", "COMPLETED"].includes(request.status))) throw AppError.forbidden("This review request is no longer accessible");
     const isMentor = request?.origin === "MENTOR_GUIDANCE";
+    const revisionId = request?.artifactRevisionId ?? assignment.artifactRevisionId;
+    if (!revisionId) throw AppError.conflict("This assignment has no pinned revision");
+    const reviewScope = isMentor ? await prisma.submissionRevision.findFirst({
+      where: { id: revisionId, submissionId: submission.id },
+      select: { reviewScope: true },
+    }) : null;
+    const excerptAssessment = isMentor && !request.formalReviewRequired && mentorReviewScopeView(reviewScope?.reviewScope).mode === "EXCERPT";
     const version = request?.templateVersionId ? await prisma.reviewTemplateVersion.findUnique({ where: { id: request.templateVersionId } }) : null;
     if (request && !version && (!isMentor || request.formalReviewRequired || request.templateVersionId)) throw AppError.conflict("This review has no pinned template version");
     if (input.expectedTemplateVersionId !== undefined && input.expectedTemplateVersionId !== (version?.id ?? null)) throw AppError.conflict("The assigned template changed; refresh the workspace");
@@ -896,14 +904,21 @@ export const reviewService = {
       isMentorFeedbackOnly &&
       isFeedbackResubmit &&
       version &&
-      input.responses.some(response => response.comment?.trim() || response.assessment || response.performanceLevelId || response.notApplicable),
+      input.responses.some(response => response.comment?.trim() || response.assessment || response.performanceLevelId || response.notApplicable || response.scopeStatus),
     );
+    for (const response of input.responses) {
+      if (!response.scopeStatus) continue;
+      if (!excerptAssessment) throw AppError.badRequest("Criterion scope status is only available for mentor excerpt assessments");
+      if (response.notApplicable || response.assessment || response.performanceLevelId) {
+        throw AppError.badRequest("A criterion marked outside the review scope or lacking evidence cannot have a rating");
+      }
+    }
     const feedbackIntegrityChecks = sanitizeIntegrityChecks(input.feedbackIntegrityChecks);
     validateScientificIntegrity({ ...input, overallAssessment: undefined, integrityChecks: feedbackIntegrityChecks }, [], request?.origin, submit && isMentorFeedbackOnly, true);
     const cleanedIntegrityChecks = submit && isMentorFeedbackOnly && !keepMentorResubmitRubric ? feedbackIntegrityChecks : sanitizeIntegrityChecks(
       submit && isMentor ? { ...feedbackIntegrityChecks, ...input.integrityChecks } : input.integrityChecks,
     );
-    if (!submit || !isMentorFeedbackOnly) validateScientificIntegrity({ ...input, integrityChecks: cleanedIntegrityChecks }, version?.guidelines ?? [], request?.origin, submit, false,
+    if (!submit || !isMentorFeedbackOnly) validateScientificIntegrity({ ...input, integrityChecks: cleanedIntegrityChecks }, version?.guidelines ?? [], request?.origin, submit, excerptAssessment,
       isMentor ? { formalReviewRequired: request?.formalReviewRequired, internalApproval: input.overallAssessment === "STRONG" } : undefined);
     if (!version && isMentor && input.responses.length > 0) throw AppError.badRequest("Select a review template before assessing criteria");
     const reviewResponses = submit && isMentorFeedbackOnly && !keepMentorResubmitRubric ? [] : input.responses.map(response => response.assessment === "NOT_APPLICABLE" ? { ...response, notApplicable: true } : response);
@@ -916,16 +931,21 @@ export const reviewService = {
     if (reviewResponses.some((response) => !allowedKeys.has(response.criterionKey))) throw AppError.badRequest("Review contains an unknown criterion");
     const responsesByKey = new Map(reviewResponses.map((response) => [response.criterionKey, response]));
     const hasActionableExplanation = (response: AcademicReviewInput["responses"][number]) => Boolean(response.comment?.trim()) || (isMentor && hasLinkedReviewFeedback(input.requiredRevisions, response.criterionKey));
+    const hasAssessment = (response?: AcademicReviewInput["responses"][number]) => {
+      if (!response || response.notApplicable || response.scopeStatus) return false;
+      if (version?.reviewMode === "RUBRIC_ASSESSMENT") return Boolean(response.performanceLevelId);
+      if (version?.reviewMode === "STRUCTURED_REVIEW") return Boolean(response.assessment);
+      return Boolean(response.comment?.trim());
+    };
+    if (submit && excerptAssessment && (!isMentorFeedbackOnly || keepMentorResubmitRubric) && !reviewResponses.some(hasAssessment)) {
+      throw AppError.badRequest("Assess at least one criterion within the shared excerpt");
+    }
     if (submit && !isMentorFeedbackOnly) {
-      const missing = criteria.filter((criterion) => {
+      const missing = excerptAssessment ? [] : criteria.filter(criterion => {
         if (!criterion.required) return false;
         const response = responsesByKey.get(criterion.key);
-        if (!response) return true;
-        if (response.notApplicable) return !criterion.allowNotApplicable;
-        if (version?.reviewMode === "RUBRIC_ASSESSMENT") return !response.performanceLevelId;
-        if (version?.reviewMode === "STRUCTURED_REVIEW") return !response.assessment;
-        return !response.comment?.trim();
-      }).map((criterion) => criterion.label);
+        return response?.notApplicable ? !criterion.allowNotApplicable : !hasAssessment(response);
+      }).map(criterion => criterion.label);
       if (missing.length) throw AppError.badRequest("Complete every required review criterion before submitting", { missing });
       const commentsMissing = reviewResponses.filter((response) => !response.notApplicable && ["MAJOR_ISSUES", "NEEDS_IMPROVEMENT"].includes(response.assessment ?? "") && !hasActionableExplanation(response));
       if (commentsMissing.length) throw AppError.badRequest("Major issues and needs-improvement assessments require a comment");
@@ -935,8 +955,6 @@ export const reviewService = {
     const reviews = await prisma.humanReview.findMany({ where: { assignmentId: assignment.id }, orderBy: { roundNumber: "desc" } });
     const existing = reviews.find((review) => review.status === "DRAFT");
     const roundNumber = existing?.roundNumber ?? (reviews[0]?.roundNumber ?? 0) + 1;
-    const revisionId = request?.artifactRevisionId ?? assignment.artifactRevisionId;
-    if (!revisionId) throw AppError.conflict("This assignment has no pinned revision");
     if ((input.expectedRevisionId && input.expectedRevisionId !== revisionId) || (input.expectedRoundNumber && input.expectedRoundNumber !== roundNumber)) throw AppError.conflict("The assigned revision or round has changed. Refresh before saving.");
     const levels = version?.reviewMode === "RUBRIC_ASSESSMENT" ? await prisma.reviewCriterionLevel.findMany({ where: { criterionId: { in: criteria.map((item) => item.id) } } }) : [];
     const levelMap = new Map(levels.map((level) => [level.id, level]));
@@ -962,8 +980,8 @@ export const reviewService = {
       const level = levelMap.get(response.performanceLevelId); const criterion = criteria.find((item) => item.key === response.criterionKey);
       return level && criterion ? [{ score: level.score, weight: criterion.weight ?? 1 }] : [];
     });
-    const weightedScore = weightedRubricScore(scored);
-    const persistable = reviewResponses.filter((response) => response.comment?.trim() || response.assessment || response.performanceLevelId || response.notApplicable);
+    const weightedScore = excerptAssessment ? null : weightedRubricScore(scored);
+    const persistable = reviewResponses.filter((response) => response.comment?.trim() || response.assessment || response.performanceLevelId || response.notApplicable || response.scopeStatus);
     const now = new Date();
     let outcome = reviewOutcome(input.overallAssessment, input.requiredRevisions?.length ?? 0);
     let replayed = false;
@@ -1032,7 +1050,20 @@ export const reviewService = {
       const saved = await tx.humanReview.upsert({ where: { assignmentId_roundNumber: { assignmentId: assignment.id, roundNumber } }, create: { assignmentId: assignment.id, roundNumber, ...reviewData, ...metadata }, update: { ...reviewData, ...metadata } });
       for (const response of persistable) {
         const level = response.performanceLevelId ? levelMap.get(response.performanceLevelId) : undefined;
-        await tx.reviewResponse.upsert({ where: { reviewId_criterionKey: { reviewId: saved.id, criterionKey: response.criterionKey } }, create: { reviewId: saved.id, criterionKey: response.criterionKey, comment: response.comment?.trim() ?? "", evidence: response.evidence?.trim() || null, assessment: response.assessment ?? null, performanceLevelId: response.notApplicable ? null : level?.id ?? null, score: response.notApplicable ? null : level?.score ?? null, notApplicable: response.notApplicable ?? false }, update: { comment: response.comment?.trim() ?? "", evidence: response.evidence?.trim() || null, assessment: response.assessment ?? null, performanceLevelId: response.notApplicable ? null : level?.id ?? null, score: response.notApplicable ? null : level?.score ?? null, notApplicable: response.notApplicable ?? false } });
+        const data = {
+          comment: response.comment?.trim() ?? "",
+          evidence: response.evidence?.trim() || null,
+          assessment: response.assessment ?? null,
+          performanceLevelId: response.notApplicable ? null : level?.id ?? null,
+          score: response.notApplicable ? null : level?.score ?? null,
+          notApplicable: response.notApplicable ?? false,
+          scopeStatus: response.scopeStatus ?? null,
+        };
+        await tx.reviewResponse.upsert({
+          where: { reviewId_criterionKey: { reviewId: saved.id, criterionKey: response.criterionKey } },
+          create: { reviewId: saved.id, criterionKey: response.criterionKey, ...data },
+          update: data,
+        });
       }
       await tx.reviewResponse.deleteMany({ where: { reviewId: saved.id, criterionKey: { notIn: persistable.map((response) => response.criterionKey) } } });
       await tx.reviewRevisionItem.deleteMany({ where: { reviewId: saved.id } });
@@ -1181,7 +1212,6 @@ export const reviewService = {
     const canChangeTemplate = Boolean(
       request &&
       !request.formalReviewRequired &&
-      (!mentorGuidance || mentorReviewScopeView(revision.reviewScope).mode !== "EXCERPT" || Boolean(request.templateVersionId)) &&
       assignment.status === "accepted" &&
       ["ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status) &&
       !["ARCHIVED", "COMPLETED"].includes(project.status) &&

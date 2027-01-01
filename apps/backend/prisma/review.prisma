@@ -307,6 +307,11 @@ model HumanReview {
   @@map("human_reviews")
 }
 
+enum ReviewCriterionScopeStatus {
+  OUTSIDE_SCOPE
+  INSUFFICIENT_EVIDENCE
+}
+
 model ReviewResponse {
   id                 String   @id @default(uuid()) @db.Uuid
   legacyMongoId      String?  @unique @map("legacy_mongo_id") @db.VarChar(24)
@@ -319,6 +324,7 @@ model ReviewResponse {
   performanceLevelId String?  @map("performance_level_id") @db.Uuid
   score              Float?
   notApplicable      Boolean  @default(false) @map("not_applicable")
+  scopeStatus        ReviewCriterionScopeStatus? @map("scope_status")
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 

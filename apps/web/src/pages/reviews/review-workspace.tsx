@@ -57,11 +57,14 @@ import { PageSkeleton, SectionErrorState } from "@/components/loading";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useReviewWorkspace, useSaveReview, useSubmitReview } from "@/features/reviews";
 import { CompactRubricMatrix } from "@/features/reviews/components/compact-rubric-matrix";
+import { CriterionScopeSelect } from "@/features/reviews/components/criterion-scope-select";
 import { ReviewIntegrityChecklist } from "@/features/reviews/components/review-integrity-checklist";
 import { ReviewTemplateSelectorDialog } from "@/features/reviews/components/review-template-selector-dialog";
 import {
   computeRubricReadiness,
   criterionNeedsLowScoreComment,
+  isCriterionAssessed,
+  type CriterionResponseDraft,
   type ReadinessIssue,
 } from "@/features/reviews/review-readiness";
 import { internalAssessmentLabel, rubricDetailedMetrics } from "@/features/reviews/scientific-review-model";
@@ -87,13 +90,7 @@ import {
 } from "@/features/reviews/review-mode-drafts";
 import "./review-workspace.css";
 
-type CriterionState = {
-  comment: string;
-  evidence: string;
-  assessment?: StructuredAssessment;
-  performanceLevelId?: string;
-  notApplicable: boolean;
-};
+type CriterionState = CriterionResponseDraft;
 type ResponseState = Record<string, CriterionState>;
 type RevisionDraft = ReviewModeDrafts[WorkspaceMode]["requiredRevisions"][number];
 type RubricSection = "criteria" | "integrity" | "summary";
@@ -187,6 +184,8 @@ export function ReviewWorkspacePage() {
   const isMentorGuidance = query.data?.request?.origin === "MENTOR_GUIDANCE";
   const formalReviewRequired = isMentorGuidance && query.data?.request?.formalReviewRequired === true;
   const canGiveFeedback = isMentorGuidance && !formalReviewRequired;
+  const isExcerptScope = (query.data?.artifactRevision?.reviewScope?.mode ?? query.data?.integrityTools?.reviewScopeMode) === "EXCERPT";
+  const scopedRubric = canGiveFeedback && isExcerptScope;
   const templateVersionId = query.data?.request?.templateVersionId ?? query.data?.templateVersion?.id;
   const isEditableReview = Boolean(query.data && !query.error && query.data.review?.status !== "SUBMITTED");
   const draftScope = JSON.stringify([actorId, assignmentId, query.data?.roundNumber, query.data?.artifactRevision?.id, query.data?.templateVersion?.id]);
@@ -196,6 +195,7 @@ export function ReviewWorkspacePage() {
 
   const initialized = useRef<string>();
   const pendingRubricSwitchRef = useRef(false);
+  const feedbackBeforeTemplate = useRef<{ revisionId: string; draft: ReviewModeDrafts["feedback"] }>();
   const lastEditedMode = useRef<WorkspaceMode>("rubric");
   const sending = useRef(false);
   const editGeneration = useRef(0);
@@ -312,7 +312,7 @@ export function ReviewWorkspacePage() {
       query.data.templateVersion?.templateSource === "PERSONAL" ||
       query.data.templateVersion?.templateSource === "PROJECT";
     const hasStartedRubric = query.data.responses.some(
-      r => Boolean(r.performanceLevelId) || Boolean(r.assessment) || Boolean(r.notApplicable),
+      r => Boolean(r.performanceLevelId || r.assessment || r.notApplicable || r.scopeStatus),
     );
     const wasCommentOnly =
       isGuidance &&
@@ -383,12 +383,18 @@ export function ReviewWorkspacePage() {
       integrityCheckKey: item.integrityCheckKey ?? undefined,
     }));
     const savedModeDrafts = isEditableReview && draftStorageKey ? readReviewModeDrafts(draftStorageKey) : undefined;
+    const carriedFeedback = feedbackBeforeTemplate.current?.revisionId === query.data.artifactRevision?.id
+      ? feedbackBeforeTemplate.current?.draft
+      : undefined;
+    feedbackBeforeTemplate.current = undefined;
     setModeDraftState({
       scope: draftScope,
-      values: savedModeDrafts ?? {
+      values: { ...(savedModeDrafts ?? {
         ...emptyReviewModeDrafts,
-        [initialMode]: { overallComment: query.data.review?.overallComment ?? "", requiredRevisions: savedRevisionItems },
-      },
+        [initialMode]: carriedFeedback && initialMode === "rubric"
+          ? emptyReviewModeDrafts.rubric
+          : { overallComment: query.data.review?.overallComment ?? "", requiredRevisions: savedRevisionItems },
+      }), ...(carriedFeedback ? { feedback: carriedFeedback } : {}) },
     });
     setResponses(
       Object.fromEntries(
@@ -402,6 +408,7 @@ export function ReviewWorkspacePage() {
               assessment: (stored?.assessment ?? undefined) as StructuredAssessment | undefined,
               performanceLevelId: stored?.performanceLevelId ?? undefined,
               notApplicable: stored?.notApplicable ?? false,
+              scopeStatus: stored?.scopeStatus ?? undefined,
             },
           ];
         }),
@@ -434,18 +441,28 @@ export function ReviewWorkspacePage() {
     overallAssessment === "MINOR_REVISION" ||
     overallAssessment === "MAJOR_REVISION" ||
     overallAssessment === "NOT_READY";
-  const isMentorResubmit = canGiveFeedback && (effectiveFeedbackMode ? mentorAction === "RESUBMIT" : isRevisionAssessment);
+  const isMentorResubmit = canGiveFeedback && (effectiveFeedbackMode ? mentorAction === "RESUBMIT" : !scopedRubric && isRevisionAssessment);
+  const includeFeedbackWithRubric = canGiveFeedback && !effectiveFeedbackMode && (!commentOnly || scopedRubric);
+  const combinedComment = [
+    overallComment.trim(),
+    includeFeedbackWithRubric ? modeDrafts.feedback.overallComment.trim() : "",
+  ].filter(Boolean).join("\n\n");
+  const combinedRevisions = useMemo(() => includeFeedbackWithRubric
+    ? [...requiredRevisions, ...modeDrafts.feedback.requiredRevisions]
+    : requiredRevisions, [includeFeedbackWithRubric, modeDrafts.feedback.requiredRevisions, requiredRevisions]);
 
   const payload = useCallback((mode: WorkspaceMode, submittingReview = false): AcademicReviewInput => {
     const feedbackMode = canGiveFeedback && mode === "feedback";
     const resubmit = isMentorGuidance && (feedbackMode ? mentorAction === "RESUBMIT" : isRevisionAssessment);
-    const feedbackOnly = feedbackMode || (resubmit && canGiveFeedback);
+    const feedbackOnly = feedbackMode || (resubmit && canGiveFeedback && !scopedRubric);
+    const rubricCommentOnly = commentOnly && !scopedRubric && !formalReviewRequired;
     const hasRubricAssessment = !feedbackMode && Boolean(templateVersionId) && (query.data?.criteria ?? []).some(criterion => {
       const entry = responses[criterion.key];
-      return Boolean(entry?.comment?.trim() || entry?.assessment || entry?.performanceLevelId || entry?.notApplicable);
+      return Boolean(entry?.comment?.trim() || entry?.assessment || entry?.performanceLevelId || entry?.notApplicable || entry?.scopeStatus);
     });
-    const omitRubric = feedbackOnly && (feedbackMode || !templateVersionId || (submittingReview && !hasRubricAssessment));
+    const omitRubric = feedbackOnly && (!templateVersionId || (submittingReview && (feedbackMode || !hasRubricAssessment)));
     const draft = modeDrafts[mode];
+    const combine = submittingReview && mode === "rubric" && canGiveFeedback && !rubricCommentOnly;
     const cleanedIntegrityChecks = Object.fromEntries(
       Object.entries(integrityChecks).map(([key, entry]) => [
         key,
@@ -454,7 +471,7 @@ export function ReviewWorkspacePage() {
           : { status: entry.status },
       ]),
     );
-    const cleanedRevisions = draft.requiredRevisions
+    const cleanedRevisions = (combine ? combinedRevisions : draft.requiredRevisions)
       .filter(item => item.description.trim())
       .map(item => ({
         priority: item.priority,
@@ -479,11 +496,11 @@ export function ReviewWorkspacePage() {
       expectedRoundNumber: query.data?.roundNumber,
       keyStrengths: omitRubric ? undefined : keyStrengths.trim() || undefined,
       keyConcerns: omitRubric ? undefined : keyConcerns.trim() || undefined,
-      overallComment: draft.overallComment.trim() || undefined,
+      overallComment: (combine ? combinedComment : draft.overallComment.trim()) || undefined,
       overallAssessment: feedbackOnly ? (resubmit ? revisionSeverity : undefined) : overallAssessment,
       feedbackOnly: feedbackOnly || undefined,
       mentorAction: feedbackOnly ? (resubmit ? "RESUBMIT" : mentorAction) : undefined,
-      commentOnly: (feedbackOnly ? !resubmit && cleanedRevisions.length === 0 : commentOnly && !formalReviewRequired) || undefined,
+      commentOnly: (feedbackOnly ? !resubmit && cleanedRevisions.length === 0 : rubricCommentOnly) || undefined,
       responses: omitRubric ? [] : (query.data?.criteria ?? []).map(criterion => ({
         criterionKey: criterion.key,
         comment: responses[criterion.key]?.comment.trim() || undefined,
@@ -491,12 +508,15 @@ export function ReviewWorkspacePage() {
         assessment: responses[criterion.key]?.assessment ?? undefined,
         performanceLevelId: responses[criterion.key]?.performanceLevelId ?? undefined,
         notApplicable: responses[criterion.key]?.notApplicable,
+        scopeStatus: scopedRubric ? responses[criterion.key]?.scopeStatus : undefined,
       })),
-      requiredRevisions: !feedbackOnly && commentOnly ? [] : cleanedRevisions,
+      requiredRevisions: !feedbackOnly && rubricCommentOnly ? [] : cleanedRevisions,
     };
   }, [
     canGiveFeedback,
     commentOnly,
+    combinedComment,
+    combinedRevisions,
     formalReviewRequired,
     templateVersionId,
     integrityChecks,
@@ -511,6 +531,7 @@ export function ReviewWorkspacePage() {
     query.data?.criteria,
     query.data?.roundNumber,
     responses,
+    scopedRubric,
   ]);
 
   const submitting = submit.isPending;
@@ -587,15 +608,10 @@ export function ReviewWorkspacePage() {
   const isCriterionComplete = useCallback(
     (criterion: { key: string; allowNotApplicable: boolean }) => {
       const response = responses[criterion.key];
-      if (!response) return false;
-      if (response.notApplicable) return criterion.allowNotApplicable;
-      if (query.data?.templateVersion?.reviewMode === "RUBRIC_ASSESSMENT") return Boolean(response.performanceLevelId);
-      if (query.data?.templateVersion?.reviewMode === "STRUCTURED_REVIEW") {
-        return Boolean(response.assessment);
-      }
-      return Boolean(response.comment.trim());
+      if (scopedRubric && response?.scopeStatus) return true;
+      return isCriterionAssessed(criterion, response, query.data?.templateVersion?.reviewMode ?? "GUIDED_FEEDBACK");
     },
-    [query.data?.templateVersion?.reviewMode, responses],
+    [query.data?.templateVersion?.reviewMode, responses, scopedRubric],
   );
 
   const completedCount = useMemo(
@@ -650,6 +666,15 @@ export function ReviewWorkspacePage() {
     guidelines: workspace.templateVersion?.guidelines,
   };
   const metrics = rubricDetailedMetrics(workspace.criteria, responses);
+  const showWholeManuscriptScore = mode === "RUBRIC_ASSESSMENT" && !scopedRubric;
+  const scopedProgressLabel = scopedRubric
+    ? t("reviewWorkspace.scopedRubric.assessedCount", {
+        count: workspace.criteria.filter(criterion => {
+          const response = responses[criterion.key];
+          return !response?.notApplicable && isCriterionAssessed(criterion, response, mode);
+        }).length,
+      })
+    : null;
   const uniformMaxScore = (() => {
     if (mode !== "RUBRIC_ASSESSMENT" || workspace.criteria.length === 0) return null;
     const maxes = workspace.criteria.map(c =>
@@ -659,7 +684,7 @@ export function ReviewWorkspacePage() {
     if (first == null || maxes.some(m => m !== first)) return null;
     return first;
   })();
-  const integrityRequired = requiresScientificIntegrity(workspace.templateVersion?.guidelines, workspace.request?.origin,
+  const integrityRequired = !scopedRubric && requiresScientificIntegrity(workspace.templateVersion?.guidelines, workspace.request?.origin,
     isMentorGuidance ? { formalReviewRequired, internalApproval: overallAssessment === "STRONG" } : undefined);
   const completed = workspace.review?.status === "SUBMITTED" && workspace.request?.status !== "RESUBMITTED";
   const revisionNum = workspace.artifactRevision?.revisionNumber ?? workspace.assignment.submissionId.currentRevisionNumber;
@@ -786,20 +811,17 @@ export function ReviewWorkspacePage() {
     return acc;
   }, {});
 
-  // A focused review still shares the full PDF. Only a true excerpt blocks approval.
-  const isExcerptScope = (workspace.artifactRevision?.reviewScope?.mode ?? workspace.integrityTools?.reviewScopeMode) === "EXCERPT";
-
   const readiness = computeRubricReadiness({
     criteria: workspace.criteria,
     getCriterionTitle: criterion => localizeSystemCriterion(criterion, language, systemRubric, rubricContext).title,
     responses: effectiveFeedbackMode ? {} : responses,
     reviewMode: mode,
-    commentOnly: commentOnly && !isMentorResubmit,
+    commentOnly: commentOnly && !isMentorResubmit && (effectiveFeedbackMode || (!scopedRubric && !formalReviewRequired)),
     mentorResubmit: isMentorResubmit && !formalReviewRequired,
     formalReviewRequired,
     overallAssessment: isMentorResubmit && effectiveFeedbackMode ? "MINOR_REVISION" : overallAssessment ?? "",
-    overallComment,
-    requiredRevisions,
+    overallComment: combinedComment,
+    requiredRevisions: combinedRevisions,
     integrityChecks,
     guidelines: workspace.templateVersion?.guidelines ?? [],
     origin: workspace.request?.origin,
@@ -808,8 +830,11 @@ export function ReviewWorkspacePage() {
   });
 
   const criteriaIssueCount =
-    readiness.missingRequiredCriteria.length + readiness.lowScoreMissingCommentCriteria.length;
+    readiness.missingRequiredCriteria.length + readiness.lowScoreMissingCommentCriteria.length +
+    Number(readiness.issues.some(issue => issue.id === "excerpt-criterion"));
   const nonCriteriaIssueCount = readiness.issues.length - criteriaIssueCount;
+  const submissionBlocked = !readiness.isReadyToSubmit &&
+    (isMentorResubmit || (!effectiveFeedbackMode && (scopedRubric || overallAssessment === "COMPLETE")));
 
   const canOpenTemplatePicker = Boolean(workspace.templateSelection?.canChangeTemplate && workspace.request && !completed);
   const canUseRubricTab = Boolean(workspace.templateVersion || canOpenTemplatePicker);
@@ -818,11 +843,16 @@ export function ReviewWorkspacePage() {
     if (mode === "feedback" && !canGiveFeedback) return;
     if (mode === "rubric" && isMentorGuidance && !workspace.templateVersion) {
       if (canOpenTemplatePicker) {
+        pendingRubricSwitchRef.current = true;
+        if (workspace.artifactRevision?.id) {
+          feedbackBeforeTemplate.current = { revisionId: workspace.artifactRevision.id, draft: modeDrafts.feedback };
+        }
         setTemplateSelectorOpen(true);
       }
       return;
     }
     if (workspaceMode !== mode) {
+      if (mode === "rubric" && (scopedRubric || formalReviewRequired)) setCommentOnly(false);
       submitKey.current = crypto.randomUUID();
       setWorkspaceMode(mode);
       setAttemptedSubmit(false);
@@ -1072,6 +1102,8 @@ export function ReviewWorkspacePage() {
         comment: current[key]?.comment ?? "",
         evidence: current[key]?.evidence ?? "",
         notApplicable: current[key]?.notApplicable ?? false,
+        ...(change.scopeStatus ? { assessment: undefined, performanceLevelId: undefined, notApplicable: false } : {}),
+        ...(change.assessment || change.performanceLevelId || change.notApplicable ? { scopeStatus: undefined } : {}),
         ...change,
       },
     }));
@@ -1131,11 +1163,15 @@ export function ReviewWorkspacePage() {
       toast.error(feedbackValidationError);
       return;
     }
+    if (includeFeedbackWithRubric && (combinedComment.length > 20000 || combinedRevisions.filter(item => item.description.trim()).length > 30)) {
+      toast.error(t("reviewWorkspace.combinedFeedback.limit"));
+      return;
+    }
     setSubmitOpen(true);
   }
 
   async function submitNow() {
-    if (sending.current || (isMentorResubmit && !readiness.isReadyToSubmit)) return;
+    if (sending.current || submissionBlocked) return;
     sending.current = true;
     try {
       if (dirty) {
@@ -1809,25 +1845,25 @@ export function ReviewWorkspacePage() {
                               <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
                                   <span className="font-semibold text-foreground tabular-nums">
-                                    {t("reviewWorkspace.criteriaProgress", {
+                                    {scopedProgressLabel ?? t("reviewWorkspace.criteriaProgress", {
                                       completed: completedCount,
                                       total: totalCriteria,
                                       pct: formatPctValue(countPct, language),
                                     })}
                                   </span>
-                                  {mode === "RUBRIC_ASSESSMENT" ? (
+                                  {showWholeManuscriptScore ? (
                                     <span className="text-muted-foreground tabular-nums">
                                       · {t("reviewWorkspace.weightCoverage", { pct: metrics.weightCoveragePct })}
                                     </span>
                                   ) : null}
                                 </div>
-                                <div className="rw-progress-track" aria-hidden="true">
+                                {!scopedRubric ? <div className="rw-progress-track" aria-hidden="true">
                                   <div
                                     className="rw-progress-fill"
                                     data-complete={completedCount === totalCriteria ? "true" : undefined}
                                     style={{ width: `${Math.min(100, countPct)}%` }}
                                   />
-                                </div>
+                                </div> : null}
 
                                 {/* Explicit 3-tier readiness separation: criteria vs required fields vs ready to submit */}
                                 <div className="rw-readiness-row">
@@ -1840,7 +1876,7 @@ export function ReviewWorkspacePage() {
                                         <Check size={11} aria-hidden="true" />
                                       ) : null}
                                       {readiness.allCriteriaScored
-                                        ? t("reviewWorkspace.readiness.criteriaDone")
+                                        ? t(scopedRubric ? "reviewWorkspace.scopedRubric.ready" : "reviewWorkspace.readiness.criteriaDone")
                                         : t("reviewWorkspace.readiness.criteriaPending", { count: criteriaIssueCount })}
                                     </span>
                                   ) : null}
@@ -1866,7 +1902,7 @@ export function ReviewWorkspacePage() {
                                 </div>
                               </div>
 
-                              {mode === "RUBRIC_ASSESSMENT" ? (
+                              {showWholeManuscriptScore ? (
                                 <div
                                   className="rw-score-summary-pill"
                                   title={t("reviewWorkspace.scoringFormula")}
@@ -1889,7 +1925,7 @@ export function ReviewWorkspacePage() {
                               ) : null}
                             </div>
 
-                            {mode === "RUBRIC_ASSESSMENT" && metrics.isProvisional ? (
+                            {showWholeManuscriptScore && metrics.isProvisional ? (
                               <p className="text-[11px] leading-4 text-muted-foreground">
                                 {t("reviewWorkspace.scoreIncompleteHint", { weightPct: metrics.weightCoveragePct })}
                               </p>
@@ -1975,6 +2011,9 @@ export function ReviewWorkspacePage() {
                         {/* SUB-TAB 1: CRITERIA */}
                         {rubricSection === "criteria" ? (
                           <div role="tabpanel" className="space-y-2.5">
+                            {scopedRubric ? (
+                              <p className="text-sm text-muted-foreground">{t("reviewWorkspace.scopedRubric.hint")}</p>
+                            ) : null}
                             {totalCriteria > 0 ? (
                               <div className="flex items-center justify-between flex-wrap gap-2">
                                 <div className="flex items-center gap-1.5" role="group">
@@ -2027,6 +2066,7 @@ export function ReviewWorkspacePage() {
                                 criteria={visibleCriteria}
                                 allCriteriaOrderMap={allCriteriaOrderMap}
                                 reviewMode={mode}
+                                scopedRubric={scopedRubric}
                                 isSystemRubric={systemRubric}
                                 rubricContext={rubricContext}
                                 responses={responses}
@@ -2040,10 +2080,11 @@ export function ReviewWorkspacePage() {
                                 onDeleteRevisionRequest={handleDeleteRevisionFromCriterion}
                                 onNavigateToRevisions={jumpToRevisionItems}
                                 disabled={completed}
-                                showMissingHighlight={attemptedSubmit && !commentOnly && !isMentorResubmit}
+                                showMissingHighlight={attemptedSubmit && !commentOnly && !isMentorResubmit && !scopedRubric}
                                 isCriterionComplete={isCriterionComplete}
                                 needsLowScoreComment={criterion =>
-                                  criterionNeedsLowScoreComment(criterion, responses[criterion.key], mode)
+                                  criterionNeedsLowScoreComment(criterion, responses[criterion.key], mode,
+                                    isMentorGuidance ? combinedRevisions : undefined)
                                 }
                                 isNarrowPanel={isNarrowPanel}
                                 previousCriteriaMap={priorCriteriaMap}
@@ -2055,7 +2096,7 @@ export function ReviewWorkspacePage() {
                                   const originalIndex = workspace.criteria.findIndex(c => c.key === criterion.key);
                                   const state = responses[criterion.key] ?? { comment: "", evidence: "", notApplicable: false };
                                   const done = isCriterionComplete(criterion);
-                                  const showMissingError = attemptedSubmit && criterion.required && !commentOnly && !isMentorResubmit && !done;
+                                  const showMissingError = attemptedSubmit && criterion.required && !commentOnly && !isMentorResubmit && !scopedRubric && !done;
                                   const isOpen = Boolean(openKeys[criterion.key]);
                                   const selectedLevel = criterion.levels.find(l => l.id === state.performanceLevelId);
                                   const prevCriterion = workspace.criteria[originalIndex - 1];
@@ -2113,7 +2154,9 @@ export function ReviewWorkspacePage() {
                                             </div>
                                           </div>
                                           <span className="rw-score-badge" data-assessed={done ? "true" : undefined}>
-                                            {state.notApplicable
+                                            {state.scopeStatus
+                                              ? t(`reviewWorkspace.scopedRubric.${state.scopeStatus}`)
+                                              : state.notApplicable
                                               ? t("Not applicable")
                                               : selectedLevel
                                                 ? `${selectedLevel.score} · ${shortLevelLabel(selectedLevel.label, language)}`
@@ -2126,6 +2169,10 @@ export function ReviewWorkspacePage() {
                                         </summary>
 
                                         <div className="rw-card-body">
+                                          {scopedRubric ? (
+                                            <CriterionScopeSelect value={state.scopeStatus} disabled={completed}
+                                              onChange={scopeStatus => updateResponse(criterion.key, { scopeStatus })} />
+                                          ) : null}
                                           {localized.description ? (
                                             <p className="rw-criterion-desc">{localized.description}</p>
                                           ) : null}
@@ -2420,6 +2467,8 @@ export function ReviewWorkspacePage() {
                                     commentOnly={commentOnly}
                                     assessment={overallAssessment}
                                     disabled={completed}
+                                    allowCommentOnly={!scopedRubric && !formalReviewRequired}
+                                    allowApproval={!isExcerptScope}
                                     onChange={(only, assessment) => {
                                       setCommentOnly(only);
                                       setOverallAssessment(assessment);
@@ -2623,7 +2672,7 @@ export function ReviewWorkspacePage() {
                                         </button>
                                       </div>
                                       <dl className="mt-2 space-y-1 text-xs">
-                                        {mode === "RUBRIC_ASSESSMENT" ? (
+                                        {showWholeManuscriptScore ? (
                                           <div className="flex items-center justify-between gap-2">
                                             <dt className="text-muted-foreground">
                                               {metrics.isProvisional
@@ -2640,7 +2689,7 @@ export function ReviewWorkspacePage() {
                                         <div className="flex items-center justify-between gap-2">
                                           <dt className="text-muted-foreground">{t("reviewWorkspace.subTab.criteria")}</dt>
                                           <dd className="font-semibold text-foreground tabular-nums">
-                                            {completedCount}/{totalCriteria}
+                                            {scopedProgressLabel ?? `${completedCount}/${totalCriteria}`}
                                           </dd>
                                         </div>
                                       </dl>
@@ -3025,6 +3074,11 @@ export function ReviewWorkspacePage() {
                 : t("reviewWorkspace.submitDialogDesc")}
             </DialogDescription>
           </DialogHeader>
+          {effectiveFeedbackMode && Object.values(responses).some(response => response.assessment || response.performanceLevelId || response.scopeStatus || response.comment.trim()) ? (
+            <p className="text-sm text-muted-foreground">{t("reviewWorkspace.combinedFeedback.draftRubric")}</p>
+          ) : includeFeedbackWithRubric && (modeDrafts.feedback.overallComment.trim() || modeDrafts.feedback.requiredRevisions.some(item => item.description.trim())) ? (
+            <p className="text-sm text-muted-foreground">{t("reviewWorkspace.combinedFeedback.included")}</p>
+          ) : null}
           <div className="space-y-2 rounded-xl border bg-muted/25 p-4 text-sm">
             {effectiveFeedbackMode ? (
               <>
@@ -3045,11 +3099,8 @@ export function ReviewWorkspacePage() {
               <>
                 {!commentOnly ? (
                   <p className="font-medium tabular-nums">
-                    {t("reviewWorkspace.progressCount", {
-                      completed: completedCount,
-                      total: totalCriteria,
-                    })}
-                    {mode === "RUBRIC_ASSESSMENT" && metrics.score !== null
+                    {scopedProgressLabel ?? t("reviewWorkspace.progressCount", { completed: completedCount, total: totalCriteria })}
+                    {showWholeManuscriptScore && metrics.score !== null
                       ? ` · ${metrics.isProvisional ? t("reviewWorkspace.provisionalScore") : t("reviewWorkspace.weightedScore")}: ${formatScoreValue(metrics.score, language)}${uniformMaxScore != null ? ` / ${uniformMaxScore}` : ""}`
                       : ""}
                   </p>
@@ -3135,7 +3186,7 @@ export function ReviewWorkspacePage() {
             <Button variant="ghost" onClick={() => setSubmitOpen(false)}>
               {t("reviewWorkspace.continueEditing")}
             </Button>
-            <Button onClick={submitNow} disabled={submit.isPending || save.isPending || (isMentorResubmit && !readiness.isReadyToSubmit)}>
+            <Button onClick={submitNow} disabled={submit.isPending || save.isPending || submissionBlocked}>
               {submit.isPending
                 ? t("reviewWorkspace.submitting")
                 : effectiveFeedbackMode
@@ -3152,10 +3203,7 @@ export function ReviewWorkspacePage() {
           onOpenChange={setTemplateSelectorOpen}
           requestId={workspace.request.id}
           artifactType={workspace.assignment.submissionId.submissionType}
-          onChanged={() => {
-            pendingRubricSwitchRef.current = true;
-            void query.refetch();
-          }}
+          onChanged={() => void query.refetch()}
         />
       ) : null}
     </Container>

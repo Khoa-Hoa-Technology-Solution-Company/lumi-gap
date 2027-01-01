@@ -165,6 +165,23 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     form.set("responses", "invalid-json");
     expect((await fetch(`${origin}/submissions/mentor-feedback`, { method: "POST", headers: { Authorization: `Bearer ${auth}` }, body: form })).status).toBe(400);
   });
+
+  it("serves version history with an open mentor request and no submitted reviews", async () => {
+    const url = `${origin}/submissions/${result.submissionId}/history`;
+    expect((await fetch(url)).status).toBe(401);
+    expect((await fetch(url, { headers: { Authorization: `Bearer ${await token(outsider)}` } })).status).toBe(403);
+
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${await token(owner)}` } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      success: true,
+      data: {
+        versions: [{ id: result.revisionId, reviews: [] }],
+        reviewRequests: [{ id: result.requestId, revisionId: result.revisionId, status: "ACCEPTED" }],
+      },
+    });
+  });
+
   it("pins Mentor access and v1 PDF while the live source changes", async () => {
     const workspace = await reviews.getReview(result.assignmentId, mentor);
     expect(workspace.artifactRevision).toMatchObject({ id: result.revisionId, contentType: "PDF" });
@@ -374,7 +391,69 @@ describe.skipIf(!enabled).sequential("real mentor manuscript snapshot/PDF delive
     const secondWorkspace = await reviews.getReview(second.assignmentId, mentor);
     const excerptReview = { expectedRevisionId: second.revisionId, expectedRoundNumber: secondWorkspace.roundNumber, clientKey: randomUUID(), overallComment: "Only the selected page was reviewed.", responses: [] };
     await expect(reviews.saveReview(second.assignmentId, mentor, { ...excerptReview, mentorOutcome: "INTERNAL_APPROVAL" }, true)).rejects.toMatchObject({ statusCode: 400 });
-    await reviews.saveReview(second.assignmentId, mentor, { ...excerptReview, mentorOutcome: "SEND_FEEDBACK" }, true);
+    expect(secondWorkspace.templateSelection.canChangeTemplate).toBe(true);
+    const templates = await requests.eligibleTemplates(second.requestId, mentor);
+    expect(templates.canChangeTemplate).toBe(true);
+    await requests.changeTemplate(second.requestId, {
+      templateVersionId: templates.suggestedTemplateVersionId!,
+      expectedRevisionId: second.revisionId,
+      expectedTemplateVersionId: null,
+    }, mentor);
+    const scopedWorkspace = await reviews.getReview(second.assignmentId, mentor);
+    const [scoredCriterion, outsideCriterion, lackingCriterion] = scopedWorkspace.criteria;
+    const level = scoredCriterion!.levels.at(-1)!;
+    const scored = { criterionKey: scoredCriterion!.key, performanceLevelId: level.id, comment: "The shared page provides the evidence for this score." };
+    const outside = { criterionKey: outsideCriterion!.key, scopeStatus: "OUTSIDE_SCOPE" as const };
+    const lacking = { criterionKey: lackingCriterion!.key, scopeStatus: "INSUFFICIENT_EVIDENCE" as const };
+    const assessment = { ...excerptReview, overallAssessment: "COMPLETE" as const };
+    await expect(reviews.saveReview(second.assignmentId, mentor, {
+      ...assessment, responses: [outside, lacking],
+    }, true)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(reviews.saveReview(second.assignmentId, mentor, {
+      ...assessment, responses: [{ ...scored, scopeStatus: "OUTSIDE_SCOPE" }],
+    }, false)).rejects.toMatchObject({ statusCode: 400 });
+    const draftAssessment = await reviews.saveReview(second.assignmentId, mentor, {
+      ...assessment, feedbackOnly: true, overallAssessment: undefined, responses: [scored, outside, lacking],
+    }, false);
+    expect(draftAssessment.responses).toEqual(expect.arrayContaining([
+      expect.objectContaining({ criterionKey: scored.criterionKey, score: level.score }),
+      expect.objectContaining({ ...outside, score: null }),
+      expect.objectContaining({ ...lacking, score: null }),
+    ]));
+    const assessed = await reviews.saveReview(second.assignmentId, mentor, {
+      ...assessment, expectedDraftUpdatedAt: draftAssessment.review.updatedAt.toISOString(),
+      responses: [scored, outside, lacking],
+      requiredRevisions: [{ priority: "SUGGESTION", description: "Define the abbreviation on the shared page." }],
+    }, true);
+    expect(assessed.review).toMatchObject({ feedbackOnly: false, weightedScore: null, revisionId: second.revisionId });
+    expect(assessed.requiredRevisions).toHaveLength(1);
+    const sharedReview = (await requests.detail(second.requestId, owner)).reviews[0]!;
+    expect(sharedReview.responses).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ...outside, score: null }),
+      expect.objectContaining({ ...lacking, score: null }),
+    ]));
+    const historyResponse = await fetch(`${origin}/submissions/${second.submissionId}/history`, {
+      headers: { Authorization: `Bearer ${await token(owner)}` },
+    });
+    expect(historyResponse.status).toBe(200);
+    expect(await historyResponse.json()).toMatchObject({
+      success: true,
+      data: {
+        versions: [{
+          id: second.revisionId,
+          reviews: [{
+            id: assessed.review.id,
+            weightedScore: null,
+            responses: expect.arrayContaining([
+              expect.objectContaining({ criterionKey: scored.criterionKey, score: level.score, scopeStatus: null }),
+              expect.objectContaining({ ...outside, score: null }),
+              expect.objectContaining({ ...lacking, score: null }),
+            ]),
+          }],
+        }],
+        reviewRequests: [{ id: second.requestId, revisionId: second.revisionId, status: "COMPLETED" }],
+      },
+    });
     const listed = (await submissions.listMine(owner, "USER", project)).find(item => item.id === second.submissionId)!;
     expect(listed.reviewScope).toMatchObject({ mode: "EXCERPT", pages: [1] });
     expect(listed.reviewSummary).toMatchObject({ hasCompletedInternalApproval: false, state: "COMPLETED" });

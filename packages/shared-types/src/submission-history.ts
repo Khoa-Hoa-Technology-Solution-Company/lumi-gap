@@ -1,4 +1,5 @@
 import type { MentorReviewScopeView } from "./mentor-manuscript.js";
+import type { ReviewCriterionScopeStatus } from "./research-review.js";
 export interface SubmittedVersionReviewResponse {
   criterionKey: string;
   criterionTitle?: string | null;
@@ -9,6 +10,7 @@ export interface SubmittedVersionReviewResponse {
   assessment: string | null;
   score: number | null;
   notApplicable: boolean;
+  scopeStatus?: ReviewCriterionScopeStatus | null;
 }
 
 export interface SubmittedVersionRevisionItem {

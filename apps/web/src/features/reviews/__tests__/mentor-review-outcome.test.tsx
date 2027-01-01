@@ -11,7 +11,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 it("starts without an outcome, distinguishes comment-only from approval, and preserves existing revision assessments", async () => {
   const change = vi.fn();
   await act(async () => root.render(<MentorReviewOutcome commentOnly={false} disabled={false} onChange={change} />));
-  expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(3);
+  expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(4);
   expect(host.querySelector('input:checked')).toBeNull(); expect(change).not.toHaveBeenCalled();
   await act(async () => host.querySelector<HTMLInputElement>('input[value="COMMENT"]')!.click());
   expect(change).toHaveBeenLastCalledWith(true, undefined);

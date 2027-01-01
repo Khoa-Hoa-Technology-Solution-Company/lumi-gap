@@ -52,6 +52,7 @@ const reviewResponseSchema = z.object({
   assessment: z.enum(["MAJOR_ISSUES", "NEEDS_IMPROVEMENT", "ADEQUATE", "STRONG", "NOT_APPLICABLE"]).optional(),
   performanceLevelId: objectIdSchema.optional(),
   notApplicable: z.boolean().optional(),
+  scopeStatus: z.enum(["OUTSIDE_SCOPE", "INSUFFICIENT_EVIDENCE"]).optional(),
 }).strict();
 const feedbackItemsSchema = z.array(z.object({
   priority: z.enum(["MAJOR", "MINOR", "SUGGESTION"]),

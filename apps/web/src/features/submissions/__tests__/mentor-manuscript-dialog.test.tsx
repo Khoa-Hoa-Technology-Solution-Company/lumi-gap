@@ -152,12 +152,18 @@ it("keeps full document visibility separate from selected immutable sections", a
   await act(async () => button("Choose sections").click());
   await vi.waitFor(() => expect(document.querySelectorAll('.mentor-send-section-list input')).toHaveLength(2));
   await act(async () => document.querySelector<HTMLInputElement>('.mentor-send-section-list input')!.click());
+  await act(async () => {
+    const purpose = document.querySelector<HTMLSelectElement>('select:has(option[value="FULL_ASSESSMENT"])')!;
+    purpose.value = "FULL_ASSESSMENT";
+    purpose.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   await ready(); await act(async () => button("Send full PDF").click());
-  expect(api.sendMentorFeedback.mock.calls[0]![0]).toMatchObject({ source: "SNAPSHOT", reviewScope: { mode: "FOCUSED", sections: [{ filePath: "main.tex", title: "Methods", fromLine: 1, toLine: 2 }] } });
+  expect(api.sendMentorFeedback.mock.calls[0]![0]).toMatchObject({ source: "SNAPSHOT", formalReviewRequired: true, reviewScope: { mode: "FOCUSED", sections: [{ filePath: "main.tex", title: "Methods", fromLine: 1, toLine: 2 }] } });
   expect(document.body.textContent).toContain("The lecturer receives the full PDF");
 });
 it("previews only selected pages and sends their exact artifact checksum without requiring a confirmation checkbox", async () => {
   await render("manuscript"); await ready(); await selectScope("EXCERPT");
+  expect(document.querySelector('option[value="FULL_ASSESSMENT"]')).toBeNull();
   await setField('.mentor-send-review-scope input', '2, 4-5');
   expect(button("Send PDF excerpt").disabled).toBe(true);
   expect(document.body.textContent).toContain("Preview the exact PDF for this scope before sending.");

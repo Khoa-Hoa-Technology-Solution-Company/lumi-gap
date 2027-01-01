@@ -583,7 +583,6 @@ export const reviewRequestService = {
     const mandatoryProjectTemplate = request.origin !== "MENTOR_GUIDANCE" && templateVersion?.templateSource === "PROJECT";
     const canChangeTemplate = Boolean(
       !request.formalReviewRequired &&
-      (request.origin !== "MENTOR_GUIDANCE" || mentorReviewScopeView(revision.reviewScope).mode !== "EXCERPT" || Boolean(templateVersion)) &&
       isVerifiedAssignedLecturer &&
       ["assigned", "accepted"].includes(assignment.status) &&
       ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status) &&
@@ -954,12 +953,11 @@ export const reviewRequestService = {
     if (request.origin === "MENTOR_GUIDANCE") {
       await assertMentorReviewAccess(prisma, request.projectId, user.id, request.submissionId, assignment.id);
     }
-    const [project, submission, currentVersion, reviews, revision] = await Promise.all([
+    const [project, submission, currentVersion, reviews] = await Promise.all([
       prisma.project.findUnique({ where: { id: request.projectId }, select: { id: true, ownerId: true, status: true, deletedAt: true } }),
       prisma.submission.findUniqueOrThrow({ where: { id: request.submissionId }, select: { id: true, submissionType: true } }),
       request.templateVersionId ? prisma.reviewTemplateVersion.findUnique({ where: { id: request.templateVersionId }, select: { id: true, templateId: true } }) : null,
       prisma.humanReview.findMany({ where: { assignmentId: assignment.id }, select: { id: true, status: true, revisionId: true, updatedAt: true, feedbackOnly: true } }),
-      prisma.submissionRevision.findUniqueOrThrow({ where: { id: request.artifactRevisionId }, select: { reviewScope: true } }),
     ]);
     if (!project || project.deletedAt) throw AppError.notFound("Project not found");
 
@@ -967,7 +965,6 @@ export const reviewRequestService = {
       ? await prisma.reviewTemplate.findUnique({ where: { id: currentVersion.templateId }, select: { source: true } })
       : null;
     const isMentor = request.origin === "MENTOR_GUIDANCE";
-    const excerpt = isMentor && mentorReviewScopeView(revision.reviewScope).mode === "EXCERPT";
     const mandatoryProjectTemplate = !isMentor && currentTemplate?.source === "PROJECT";
     const activeDraft = reviews.find(r => r.status === "DRAFT" && r.revisionId === request.artifactRevisionId);
     const [responseCount, draftItems] = activeDraft ? await Promise.all([
@@ -978,7 +975,6 @@ export const reviewRequestService = {
     const submittedRoundCount = reviews.filter(r => r.status === "SUBMITTED").length;
     const canChangeTemplate = Boolean(
       !request.formalReviewRequired &&
-      (!excerpt || Boolean(currentVersion)) &&
       ["assigned", "accepted"].includes(assignment.status) &&
       ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status) &&
       !["ARCHIVED", "COMPLETED"].includes(project.status) &&
@@ -1037,7 +1033,7 @@ export const reviewRequestService = {
       hasDraftResponses: draftResponseCount > 0,
       draftResponseCount,
       submittedRoundCount,
-      templates: excerpt ? [] : hydrated.filter(item => item.activeVersion?.status === "PUBLISHED"),
+      templates: hydrated.filter(item => item.activeVersion?.status === "PUBLISHED"),
     };
   },
 
@@ -1109,10 +1105,6 @@ export const reviewRequestService = {
       if (targetTemplate?.source === "PERSONAL" && targetTemplate.ownerId !== user.id) throw AppError.forbidden("You do not have access to another lecturer's private template");
       if (targetTemplate?.source === "PROJECT" && targetTemplate.projectId !== liveRequest.projectId) throw AppError.forbidden("Project templates can only be used within their own project");
       if (targetTemplate && !isArtifactTypeCompatible(targetTemplate.artifactType ?? targetTemplate.submissionType, liveSubmission.submissionType)) throw AppError.badRequest("Choose a template compatible with this manuscript document type");
-      if (targetTemplate && isMentor) {
-        const revision = await tx.submissionRevision.findUniqueOrThrow({ where: { id: liveRequest.artifactRevisionId } });
-        if (mentorReviewScopeView(revision.reviewScope).mode === "EXCERPT") throw AppError.badRequest("Assess the full manuscript before applying a template");
-      }
 
       const reviews = await tx.humanReview.findMany({
         where: { assignmentId: liveAssignment.id },
@@ -1149,7 +1141,7 @@ export const reviewRequestService = {
           const targetKeys = new Set(targetCriteria.map(item => item.key));
           const deleted = draftResponses.filter(item => !canRetainNotes || !targetKeys.has(item.criterionKey));
           await tx.reviewResponse.deleteMany({ where: { id: { in: deleted.map(item => item.id) } } });
-          await tx.reviewResponse.updateMany({ where: { reviewId: activeDraft.id }, data: { performanceLevelId: null, score: null, assessment: null, notApplicable: false } });
+          await tx.reviewResponse.updateMany({ where: { reviewId: activeDraft.id }, data: { performanceLevelId: null, score: null, assessment: null, notApplicable: false, scopeStatus: null } });
           resetResponseCount = draftResponses.length;
         } else if (targetVersion && draftResponses.length) {
           const targetLevels = targetVersion.reviewMode === "RUBRIC_ASSESSMENT"
