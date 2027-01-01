@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CriterionScopeSelect } from "./criterion-scope-select";
 import {
   localizeSystemCriterion,
   localizeSystemLevelDescription,
@@ -93,6 +94,7 @@ export function CompactRubricMatrix({
   criteria,
   allCriteriaOrderMap,
   reviewMode,
+  scopedRubric = false,
   isSystemRubric,
   rubricContext,
   responses,
@@ -115,6 +117,7 @@ export function CompactRubricMatrix({
   criteria: MatrixCriterion[];
   allCriteriaOrderMap: Map<string, number>;
   reviewMode: string;
+  scopedRubric?: boolean;
   isSystemRubric: boolean;
   rubricContext?: SystemRubricContext;
   responses: Record<string, CriterionResponseDraft>;
@@ -372,10 +375,14 @@ export function CompactRubricMatrix({
           </button>
         </div>
 
+        {scopedRubric ? (
+          <CriterionScopeSelect value={state.scopeStatus} disabled={disabled}
+            onChange={scopeStatus => onUpdateResponse(criterion.key, { scopeStatus })} />
+        ) : null}
         {/* Selected Performance Descriptor */}
         {isRubricAssessment ? (
           <div className="space-y-1.5">
-            {state.notApplicable ? (
+            {state.scopeStatus ? null : state.notApplicable ? (
               <div className="rw-descriptor-box" data-compact="true">
                 <strong>{t("reviewWorkspace.notApplicable")}</strong>
               </div>
@@ -923,6 +930,9 @@ export function CompactRubricMatrix({
                               <span className="truncate">{loc.title}</span>
                             </button>
                             <div className="rw-matrix-meta">
+                              {state.scopeStatus ? (
+                                <span className="text-muted-foreground">{t(`reviewWorkspace.scopedRubric.${state.scopeStatus}`)}</span>
+                              ) : null}
                               {criterion.weight ? (
                                 <span className="rw-matrix-weight">
                                   {t("reviewWorkspace.weightShort", { weight: criterion.weight })}
@@ -1148,7 +1158,9 @@ export function CompactRubricMatrix({
                           : t("reviewWorkspace.optionalCriterion")}
                       </span>
                     ) : null}
-                    {isStructuredReview ? (
+                    {state.scopeStatus ? (
+                      <span className="text-muted-foreground">{t(`reviewWorkspace.scopedRubric.${state.scopeStatus}`)}</span>
+                    ) : isStructuredReview ? (
                       <span className="rw-score-badge" data-assessed={state.assessment ? "true" : undefined}>
                         {state.assessment
                           ? t(`reviewWorkspace.assessment.${state.assessment}`)

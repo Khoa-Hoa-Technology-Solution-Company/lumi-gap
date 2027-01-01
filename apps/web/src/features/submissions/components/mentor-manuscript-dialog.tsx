@@ -187,6 +187,7 @@ function MentorManuscriptForm(props: Props) {
   const [prepared, setPrepared] = useState<SavedManuscript & { compilationId: string }>();
   const [savedManuscript, setSavedManuscript] = useState<SavedManuscript>();
   const [mode, setMode] = useState<MentorReviewScope["mode"]>(props.initialReviewScope?.mode ?? (props.initialSection ? "EXCERPT" : "FULL"));
+  const [formalReviewRequired, setFormalReviewRequired] = useState(false);
   const [threadMode, setThreadMode] = useState(props.initialReviewScope?.mode);
   const matchingThread = !threadMode || (threadMode === "EXCERPT") === (mode === "EXCERPT");
   const threadSubmissionId = matchingThread ? props.submissionId : undefined;
@@ -397,6 +398,7 @@ function MentorManuscriptForm(props: Props) {
 
   const request = context.data?.requests.find((item) => item.mentorId === mentorId);
   const waiting = !sentCompleted && Boolean(request && ["REQUESTED", "ACCEPTED", "IN_REVIEW", "RESUBMITTED"].includes(request.status));
+  const canChoosePurpose = !waiting && request?.status !== "REVISION_REQUESTED" && mode !== "EXCERPT";
   const items = request?.status === "REVISION_REQUESTED" ? request.items : [];
   const mandatoryItems = items.filter((item) => !item.optional && item.priority?.toUpperCase() !== "SUGGESTION");
   const title =
@@ -750,6 +752,7 @@ function MentorManuscriptForm(props: Props) {
     const values: Omit<MentorManuscriptSendInput, "clientKey"> = {
       projectId,
       mentorId,
+      formalReviewRequired: canChoosePurpose && formalReviewRequired ? true : undefined,
       source, reviewScope, ...(source === "SNAPSHOT" ? { previewChecksum: pdf.data?.checksum, previewProof: sectionExcerpt ? pdf.data?.previewProof : undefined } : {}),
       message: message.trim() || undefined,
       ...(context.data?.submission
@@ -1037,6 +1040,15 @@ function MentorManuscriptForm(props: Props) {
               <option value="FULL">{t("Entire manuscript")}</option><option value="FOCUSED">{t("Full manuscript, selected feedback focus")}</option>
               {source === "SNAPSHOT" && <option value="EXCERPT">{t("Share a PDF excerpt")}</option>}
             </select></label>
+            {canChoosePurpose ? (
+              <label>
+                <span>{t("reviewWorkspace.purpose.label")}</span>
+                <select value={formalReviewRequired ? "FULL_ASSESSMENT" : "GUIDANCE"} onChange={event => setFormalReviewRequired(event.target.value === "FULL_ASSESSMENT")}>
+                  <option value="GUIDANCE">{t("reviewWorkspace.purpose.advisory")}</option>
+                  <option value="FULL_ASSESSMENT">{t("reviewWorkspace.purpose.fullAssessment")}</option>
+                </select>
+              </label>
+            ) : null}
             {mode === "FOCUSED" && (
               <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
                 {t("The lecturer receives the full PDF. Selected sections indicate feedback focus only.")}

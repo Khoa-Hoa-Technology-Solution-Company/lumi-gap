@@ -150,7 +150,7 @@ export interface ReviewWorkspace {
     id: string; status: "DRAFT" | "SUBMITTED"; roundNumber: number; keyStrengths?: string; keyConcerns?: string;
     overallComment?: string; overallAssessment?: AcademicReviewInput["overallAssessment"]; weightedScore?: number;
   };
-  responses: Array<{ criterionKey: string; comment: string; evidence?: string; assessment?: string; performanceLevelId?: string; score?: number; notApplicable: boolean }>;
+  responses: Array<{ criterionKey: string; comment: string; evidence?: string; assessment?: string; performanceLevelId?: string; score?: number; notApplicable: boolean; scopeStatus?: import("@trend/shared-types").ReviewCriterionScopeStatus | null }>;
   requiredRevisions: Array<{ id: string; priority: "MAJOR" | "MINOR" | "SUGGESTION"; description: string; requiresAction?: boolean | null; locator?: string; criterionKey?: string; integrityCheckKey?: string; quotation?: string; status: string; responses?: Array<{ submissionRevisionId: string; responseText: string; status: string }> }>;
   templateVersion?: ReviewTemplateVersionDetail;
   templateSelection?: ReviewTemplateSelectionState;

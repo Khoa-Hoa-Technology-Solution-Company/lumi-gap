@@ -928,7 +928,9 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                           {hasCriteriaResponses && roundTemplate && (
                             <div className="space-y-2.5 border-t border-border/70 pt-4">
                               <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-muted-foreground">
-                                {isVi ? "Đánh giá theo tiêu chí" : "Criteria evaluation"}
+                                 {review.artifactRevision?.reviewScope?.mode === "EXCERPT"
+                                   ? t("reviewWorkspace.scopedRubric.result")
+                                   : t("reviewWorkspace.modeTab.rubric")}
                               </h3>
                               <div className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border/80 bg-background/50">
                                 {roundTemplate.criteria.map((criterion) => {
@@ -946,6 +948,11 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                                       <div className="flex flex-wrap items-center justify-between gap-2">
                                         <h4 className="text-[13px] font-semibold text-foreground">{loc.title}</h4>
                                         <div className="flex items-center gap-2">
+                                           {response.scopeStatus ? (
+                                             <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                                               {t(`reviewWorkspace.scopedRubric.${response.scopeStatus}`)}
+                                             </span>
+                                           ) : null}
                                           {response.assessment && (
                                             <span
                                               className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
@@ -959,7 +966,9 @@ export function ReviewRequestDetailPage({ forceReader = false }: { forceReader?:
                                           )}
                                           {response.score !== undefined && response.score !== null && (
                                             <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-foreground">
-                                              {response.score}/5
+                                              {criterion.levels.length
+                                                ? `${response.score}/${Math.max(...criterion.levels.map(level => level.score))}`
+                                                : response.score}
                                             </span>
                                           )}
                                         </div>

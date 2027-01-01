@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   submit: vi.fn(),
   workspace: null as any,
+  attachTemplate: null as (() => void) | null,
   readerMountCount: 0,
 }));
 
@@ -37,6 +38,11 @@ vi.mock("@/features/reviews/components/assigned-review-advisory", () => ({
 }));
 vi.mock("@/features/reviews/components/next-mentor-review", () => ({
   NextMentorReview: () => null,
+}));
+vi.mock("@/features/reviews/components/review-template-selector-dialog", () => ({
+  ReviewTemplateSelectorDialog: ({ open, onChanged }: { open: boolean; onChanged: () => void }) => open
+    ? <button onClick={() => { mocks.attachTemplate?.(); onChanged(); }}>Apply test rubric</button>
+    : null,
 }));
 vi.mock("@/features/reviews/components/assigned-revision-reader", () => ({
   AssignedRevisionReader: function MockReader() {
@@ -158,6 +164,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
   mocks.readerMountCount = 0;
+  mocks.attachTemplate = null;
   mocks.save.mockResolvedValue({});
   mocks.submit.mockResolvedValue({});
   host = document.createElement("div");
@@ -437,6 +444,48 @@ describe("Compact Rubric Review Workspace", () => {
     )).toBe(false);
   });
 
+  it("offers both modes for an excerpt and sends a partial rubric together with manuscript feedback", async () => {
+    const withTemplate = makeWorkspace({
+      artifactRevision: { id: "rev-1", revisionNumber: 1, contentType: "PDF", reviewScope: { mode: "EXCERPT", pages: [2] } },
+    });
+    mocks.workspace = { ...withTemplate, templateVersion: undefined, criteria: [], responses: [],
+      templateSelection: { canChangeTemplate: true },
+    };
+    mocks.attachTemplate = () => { mocks.workspace = withTemplate; };
+    await mountWorkspace();
+    expect(host.querySelector('.rw-segmented [role="tab"][aria-selected="true"]')?.textContent).toContain("reviewWorkspace.modeTab.feedback");
+    await setTextareaValue(host.querySelector<HTMLTextAreaElement>("#review-overall-comment")!, "Explain the sampling in the excerpt.");
+    await clickButtonContaining("reviewWorkspace.modeTab.rubric");
+    await clickButtonContaining("Apply test rubric");
+    await mountWorkspace();
+    expect(host.textContent).toContain("reviewWorkspace.scopedRubric.hint");
+    expect(host.querySelector(".rw-score-summary-pill")).toBeNull();
+    await clickButtonContaining("Problem & Gap");
+    const scope = host.querySelector<HTMLSelectElement>('select:has(option[value="OUTSIDE_SCOPE"])')!;
+    await act(async () => {
+      scope.value = "OUTSIDE_SCOPE";
+      scope.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="Methodology: 4"]')!.click());
+    await clickButtonContaining("reviewWorkspace.subTab.summary");
+    expect(host.querySelector('input[value="APPROVE"]')).toBeNull();
+    await act(async () => host.querySelector<HTMLInputElement>('input[value="COMPLETE"]')!.click());
+    await clickButtonContaining("reviewWorkspace.submitReview");
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("reviewWorkspace.combinedFeedback.included");
+    const confirm = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("reviewWorkspace.confirmSubmit"))!;
+    expect(confirm.disabled).toBe(false);
+    await act(async () => confirm.click());
+    expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({
+      overallComment: "Explain the sampling in the excerpt.",
+      overallAssessment: "COMPLETE",
+      responses: [
+        expect.objectContaining({ criterionKey: "problem", scopeStatus: "OUTSIDE_SCOPE", performanceLevelId: undefined }),
+        expect.objectContaining({ criterionKey: "methods", performanceLevelId: "m-4" }),
+      ],
+    }));
+  });
+
   it("keeps feedback and rubric drafts separate across tabs and reload, and submits only manuscript feedback", async () => {
     const actor = useAuthStore.getState().user;
     useAuthStore.setState({ user: { id: "draft-mentor" } as User });
@@ -538,6 +587,30 @@ describe("Compact Rubric Review Workspace", () => {
     expect(result.issues.map(i => i.category)).toEqual(
       expect.arrayContaining(["low_score_comment", "integrity", "revisions"]),
     );
+  });
+
+  it("accepts linked feedback for a low excerpt score and requires earlier changes to be resolved before completion", () => {
+    const input: Parameters<typeof computeRubricReadiness>[0] = {
+      criteria: [
+        { key: "methods", title: "Methods", required: true, allowNotApplicable: false, levels: [{ id: "m-1", score: 1 }, { id: "m-4", score: 4 }] },
+      ],
+      responses: { methods: { comment: "", evidence: "", performanceLevelId: "m-1", notApplicable: false } },
+      reviewMode: "RUBRIC_ASSESSMENT",
+      commentOnly: false,
+      overallAssessment: "COMPLETE",
+      overallComment: "The excerpt needs a clearer description of the procedure.",
+      requiredRevisions: [{ priority: "SUGGESTION", criterionKey: "methods", description: "Include the sampling procedure." }],
+      integrityChecks: {},
+      guidelines: [],
+      origin: "MENTOR_GUIDANCE",
+      isExcerptScope: true,
+      previousRevisionItems: [{ priority: "MAJOR", status: "REOPENED" }],
+    };
+    expect(computeRubricReadiness(input).issues.map(issue => issue.id)).toEqual(["previous-unresolved-completion"]);
+    expect(computeRubricReadiness({
+      ...input,
+      previousRevisionItems: [{ priority: "MAJOR", status: "ACCEPTED" }],
+    }).isReadyToSubmit).toBe(true);
   });
 
   it("hides the rubric tab when no template is attached and template selection is unavailable", async () => {

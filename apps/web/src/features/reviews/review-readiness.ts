@@ -1,10 +1,12 @@
 import {
   feedbackRequiresAction,
+  hasLinkedReviewFeedback,
   requiresScientificIntegrity,
   scientificIntegrityChecks,
   type AcademicReviewInput,
   type FeedbackItemPriority,
   type OverallAcademicAssessment,
+  type ReviewCriterionScopeStatus,
   type ScientificIntegrityCheckKey,
   type StructuredAssessment,
 } from "@trend/shared-types";
@@ -15,6 +17,7 @@ export type CriterionResponseDraft = {
   assessment?: StructuredAssessment;
   performanceLevelId?: string;
   notApplicable: boolean;
+  scopeStatus?: ReviewCriterionScopeStatus;
 };
 
 export type RevisionItemDraft = {
@@ -99,9 +102,11 @@ export function criterionNeedsLowScoreComment(
   criterion: ReadinessCriterion,
   response: CriterionResponseDraft | undefined,
   reviewMode: string,
+  linkedFeedback?: RevisionItemDraft[],
 ): boolean {
-  if (!response || response.notApplicable) return false;
+  if (!response || response.notApplicable || response.scopeStatus) return false;
   if (response.comment.trim().length > 0) return false;
+  if (hasLinkedReviewFeedback(linkedFeedback, criterion.key)) return false;
   if (reviewMode === "RUBRIC_ASSESSMENT" && response.performanceLevelId) {
     const level = criterion.levels.find(item => item.id === response.performanceLevelId);
     return Boolean(level && isLowRubricRating(level.score, criterion.levels.map(item => item.score)));
@@ -113,11 +118,11 @@ export function criterionNeedsLowScoreComment(
 }
 
 export function isCriterionAssessed(
-  criterion: ReadinessCriterion,
+  criterion: Pick<ReadinessCriterion, "allowNotApplicable">,
   response: CriterionResponseDraft | undefined,
   reviewMode: string,
 ): boolean {
-  if (!response) return false;
+  if (!response || response.scopeStatus) return false;
   if (response.notApplicable) return criterion.allowNotApplicable;
   if (reviewMode === "RUBRIC_ASSESSMENT") return Boolean(response.performanceLevelId);
   if (reviewMode === "STRUCTURED_REVIEW") return Boolean(response.assessment);
@@ -167,14 +172,16 @@ export function computeRubricReadiness(params: {
   const unresolvedPreviousCount = mandatoryPreviousItems.filter(item => item.status !== "ACCEPTED").length;
   const addressedPreviousCount = mandatoryPreviousItems.filter(item => item.status === "ADDRESSED").length;
 
-  const missingRequiredCriteria = criteria.filter(
+  const scopedRubric = isExcerptScope && origin === "MENTOR_GUIDANCE" && !formalReviewRequired && !commentOnly && !mentorResubmit;
+  const missingRequiredCriteria = scopedRubric ? [] : criteria.filter(
     criterion => criterion.required && !isCriterionAssessed(criterion, responses[criterion.key], reviewMode),
   );
   const lowScoreMissingCommentCriteria = criteria.filter(criterion =>
-    criterionNeedsLowScoreComment(criterion, responses[criterion.key], reviewMode),
+    criterionNeedsLowScoreComment(criterion, responses[criterion.key], reviewMode,
+      origin === "MENTOR_GUIDANCE" ? requiredRevisions : undefined),
   );
 
-  const integrityRequired = requiresScientificIntegrity(guidelines, origin, origin === "MENTOR_GUIDANCE"
+  const integrityRequired = !scopedRubric && requiresScientificIntegrity(guidelines, origin, origin === "MENTOR_GUIDANCE"
     ? { formalReviewRequired, internalApproval: overallAssessment === "STRONG" } : undefined);
   let integrityAnsweredCount = 0;
   let integrityCompleteCount = 0;
@@ -239,6 +246,15 @@ export function computeRubricReadiness(params: {
       labelValues: { count: addressedPreviousCount },
     });
   }
+  if (!commentOnly && overallAssessment === "COMPLETE" && unresolvedPreviousCount > 0 && addressedPreviousCount === 0) {
+    issues.push({
+      id: "previous-unresolved-completion",
+      category: "previous_round",
+      targetSection: "previous",
+      labelKey: "reviewWorkspace.readiness.resolvePreviousForCompletion",
+      labelValues: { count: unresolvedPreviousCount },
+    });
+  }
 
   if (commentOnly) {
     if (unresolvedPreviousCount > 0 && addressedPreviousCount === 0) {
@@ -260,6 +276,17 @@ export function computeRubricReadiness(params: {
       });
     }
   } else {
+    if (scopedRubric && !criteria.some(criterion => {
+      const response = responses[criterion.key];
+      return !response?.notApplicable && isCriterionAssessed(criterion, response, reviewMode);
+    })) {
+      issues.push({
+        id: "excerpt-criterion",
+        category: "criterion",
+        targetSection: "criteria",
+        labelKey: "reviewWorkspace.scopedRubric.needsCriterion",
+      });
+    }
     if (!mentorResubmit) {
       for (const criterion of missingRequiredCriteria) {
         issues.push({
@@ -305,8 +332,8 @@ export function computeRubricReadiness(params: {
       });
     }
 
-    if (!mentorResubmit && integrityRequired) {
-      if (integrityUncheckedCount > 0) {
+    if (!mentorResubmit) {
+      if (integrityRequired && integrityUncheckedCount > 0) {
         issues.push({
           id: "integrity-unchecked",
           category: "integrity",
@@ -390,6 +417,7 @@ export function computeRubricReadiness(params: {
   }
 
   const allCriteriaScored =
+    !issues.some(issue => issue.id === "excerpt-criterion") &&
     missingRequiredCriteria.length === 0 && lowScoreMissingCommentCriteria.length === 0;
   const requiredFieldsCompleted = issues.every(
     issue => issue.category === "criterion" || issue.category === "low_score_comment",

@@ -236,6 +236,8 @@ export interface ResubmitReviewRequestInput {
   responses: Array<{ revisionItemId: string; responseText: string }>;
 }
 
+export type ReviewCriterionScopeStatus = "OUTSIDE_SCOPE" | "INSUFFICIENT_EVIDENCE";
+
 export interface ReviewCriterionResponseInput {
   criterionKey: string;
   comment?: string;
@@ -243,6 +245,7 @@ export interface ReviewCriterionResponseInput {
   assessment?: StructuredAssessment;
   performanceLevelId?: string;
   notApplicable?: boolean;
+  scopeStatus?: ReviewCriterionScopeStatus;
 }
 
 export type FeedbackItemPriority = "MAJOR" | "MINOR" | "SUGGESTION";

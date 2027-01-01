@@ -745,7 +745,9 @@ export function SubmissionFeedbackPanel({
                           const title = resp.criterionTitle || LEGACY_RUBRIC_LABELS[cleanKey] || cleanKey;
                           const comment =
                             resp.comment && !resp.comment.startsWith("Rubric score:") ? resp.comment : undefined;
-                          const scoreDisplay = resp.notApplicable
+                          const scoreDisplay = resp.scopeStatus
+                            ? t(`reviewWorkspace.scopedRubric.${resp.scopeStatus}`)
+                            : resp.notApplicable
                             ? "N/A"
                             : resp.score != null
                               ? resp.maxScore != null
