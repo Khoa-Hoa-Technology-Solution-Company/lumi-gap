@@ -629,7 +629,10 @@ export const screeningService = {
         if (settings.reviewMode === "SIMPLE" && selected.length !== 1) throw AppError.badRequest("Simple Review chỉ phân công một reviewer");
         if (submitted.some(a => !selected.includes(a.reviewerId))) throw AppError.conflict("Không được hủy phân công đã có phiếu gửi");
         const all = await c.tx.screeningAssignment.findMany({ where: { roundId, projectId: c.project.id } });
-        roundAudits.push({ roundId, details: { mode: input.mode, previousAssignments: all.filter(a => a.active), reviewerIds: selected, dueAtForUnfinished: input.dueAt, ruleVersion: settings.version } });
+        const explicitReviewerIds = input.mode === "MANUAL"
+          ? input.reviewerIds.filter(id => !submitted.some(assignment => assignment.reviewerId === id))
+          : [];
+        roundAudits.push({ roundId, details: { mode: input.mode, previousAssignments: all.filter(a => a.active), reviewerIds: selected, explicitReviewerIds, dueAtForUnfinished: input.dueAt, ruleVersion: settings.version } });
         for (const a of all.filter(a => a.active && !selected.includes(a.reviewerId))) await c.tx.screeningAssignment.update({ where: { id: a.id }, data: { active: false } });
         for (const reviewerId of selected) {
           const old = all.find(a => a.reviewerId === reviewerId);
@@ -1266,8 +1269,8 @@ export const screeningService = {
   async claim(project: string, actor: string, roundId: string, rawInput: z.infer<typeof screeningClaimSchema>) {
     const input = screeningClaimSchema.parse(rawInput);
     return screeningCommand(project, actor, "ROUND_CLAIMED", { ...input, roundId }, {}, async c => {
-      const result = await claimScreeningSlot(c, await screeningRound(c, roundId));
-      return { roundId, result, details: { reviewerId: c.actorId, dueAt: result.dueAt, leaseHours: 24 } };
+      const { alreadyHeld, ...result } = await claimScreeningSlot(c, await screeningRound(c, roundId));
+      return { roundId, result, details: { reviewerId: c.actorId, dueAt: result.dueAt, leaseHours: 24, alreadyHeld } };
     });
   },
 
@@ -2033,8 +2036,8 @@ export const screeningService = {
       await expireScreeningClaims(c);
       const [chosen] = await screeningQueue(c);
       if (!chosen) return { result: { paperId: null, roundId: null, dueAt: null } };
-      const result = await claimScreeningSlot(c, await screeningRound(c, chosen.roundId));
-      return { roundId: chosen.roundId, result, details: { reviewerId: c.actorId, dueAt: result.dueAt, leaseHours: CLAIM_HOURS } };
+      const { alreadyHeld, ...result } = await claimScreeningSlot(c, await screeningRound(c, chosen.roundId));
+      return { roundId: chosen.roundId, result, details: { reviewerId: c.actorId, dueAt: result.dueAt, leaseHours: CLAIM_HOURS, alreadyHeld } };
     });
   },
 

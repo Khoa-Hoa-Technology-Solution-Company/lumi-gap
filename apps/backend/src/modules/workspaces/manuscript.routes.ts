@@ -15,6 +15,7 @@ import { sourceText, hashBytes } from "./manuscript-source.js";
 import { assertCanExportProjectSource, researchLedgerService } from "../audit/research-ledger.service.js";
 import {
   manuscriptAttributionService,
+  linkAttributionWorkSchema,
   attributionDraftSchema,
   saveManuscriptAttributionSchema,
   manuscriptAttributionDecisionSchema,
@@ -217,6 +218,11 @@ manuscriptRouter.get("/:id/snapshots/:snapshotId/attribution-check", validate(ma
 manuscriptRouter.get("/:id/snapshots/:snapshotId/credit-statement", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); res.json({ success: true, data: await manuscriptAttributionService.statement(a.project, a.actor, a.id, String(req.params.snapshotId)) }); });
 manuscriptRouter.get("/:id/snapshots/:snapshotId/attribution-document", validate(manuscriptParams, "params"), async (req, res) => { const a = await ids(req); const bytes = await manuscriptAttributionService.reviewPdf(a.project, a.actor, a.id, String(req.params.snapshotId)); res.set({ "Content-Type": "application/pdf", "Content-Disposition": 'inline; filename="attribution-review.pdf"', "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" }).send(Buffer.from(bytes)); });
 manuscriptRouter.post("/:id/snapshots/:snapshotId/attribution-check", writes, validate(manuscriptParams, "params"), validate(saveManuscriptAttributionSchema), async (req, res) => { const a = await ids(req); res.status(201).json({ success: true, data: await manuscriptAttributionService.saveAttributionCheck(a.project, a.actor, a.id, String(req.params.snapshotId), req.body) }); });
+manuscriptRouter.put("/:id/snapshots/:snapshotId/attribution-work", writes, validate(manuscriptParams.extend({ snapshotId: z.string().uuid() }), "params"), validate(linkAttributionWorkSchema), async (req, res) => {
+  const a = await ids(req);
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ success: true, data: await manuscriptAttributionService.linkWorkContribution(a.project, a.actor, a.id, String(req.params.snapshotId), req.body) });
+});
 const authorLayoutSchema = z.object({
   version: z.number().int().positive(),
   patches: z.array(z.object({

@@ -32,6 +32,7 @@ import type {
   ManuscriptPublicationPolicy,
 } from "@trend/shared-types";
 import { duplicateContributorNames } from "./attribution-contributors";
+import { AttributionWorkRecords } from "./attribution-work-records";
 import {
   AttributionAuthorFields,
   AttributionFeedbackResolutionPanel,
@@ -669,6 +670,7 @@ export function ManuscriptAttributionDialog({
   })();
 
   const editorPath = "/projects/" + encodeURIComponent(projectId) + "/manuscripts/" + encodeURIComponent(manuscriptId) + "?authors=1";
+  const workRecords = check && !effectiveReadOnly ? <AttributionWorkRecords key={snapshotId} projectId={projectId} check={check} /> : null;
   const body = query.isLoading ? (
     <div className="space-y-4 py-6">
       <Skeleton className="h-10 w-full" />
@@ -689,6 +691,7 @@ export function ManuscriptAttributionDialog({
       {!effectiveReadOnly && check.viewerCanManage && !check.attributionLockSnapshotId ? <>
         <p className="text-muted-foreground">{isVi ? "Khai báo tác giả, kiểm tra PDF và gửi từ trình soạn thảo. Phản hồi của nhóm sẽ hiện ở đây." : "Declare authors, review the PDF and send from the editor. Team responses will appear here."}</p>
         <Button size="sm" asChild><Link to={editorPath}>{isVi ? "Mở bản khai trong trình soạn thảo" : "Open authorship draft in editor"}</Link></Button>
+        {workRecords}
       </> : <p className="text-muted-foreground">{isVi ? "Khi trưởng nhóm gửi bản khai, bạn có thể xem và phản hồi tại đây." : "Once the owner sends the declaration, you can review and respond here."}</p>}
     </div>
   ) : (
@@ -1265,6 +1268,7 @@ export function ManuscriptAttributionDialog({
                 </div>
               );
             })()}
+            {workRecords}
             {isEditing && (
               <section
                 aria-label={isVi ? "Trước khi gửi" : "Before sending"}

@@ -20,6 +20,7 @@ import {
   type ManuscriptAttributionDecisionView,
   type ManuscriptAttributionHistoryItem,
   type ManuscriptAttributionStatus,
+  type ManuscriptAttributionWorkRecord,
   type ProposedManuscriptAcknowledgement,
   type ProposedManuscriptAuthor,
   type ReviewedNonAuthorJustification,
@@ -41,6 +42,14 @@ import { stampUnverifiedDraftPdf } from "./manuscript-export-integrity.js";
 import { findManuscriptReviewRevisions } from "./manuscript-review-revisions.js";
 
 type Db = Prisma.TransactionClient;
+
+const WORK_LINK_EVENT = "MANUSCRIPT_CONTRIBUTION_LINKED";
+const LINKABLE_WORK_STATUSES = ["ACCEPTED", "SUBMITTED", "SELF_RECORDED", "PENDING_CONFIRMATION"];
+
+export const linkAttributionWorkSchema = z.object({
+  contributionId: z.string().uuid(),
+  expectedVersion: z.number().int().positive(),
+}).strict();
 
 const EXTERNAL_SUBMISSION_NOTICE =
   "LumiGap verifies attribution before internal platform submission and peer-review sealing. It cannot technically prevent external journal submission outside LumiGap, but preserves timestamped SHA-256 contribution and attribution evidence for institutional review.";
@@ -370,7 +379,21 @@ async function gatherScopeState(
   });
   const targets = new Set([`MANUSCRIPT:${manuscriptId}`, ...manuscriptSnapshots.map(s => `MANUSCRIPT_SNAPSHOT:${s.id}`), ...manuscriptRevisions.flatMap(r => [`SUBMISSION:${r.submissionId}`, `SUBMISSION_REVISION:${r.id}`]), ...manuscriptReviews.map(r=>`HUMAN_REVIEW:${r.id}`)]);
   const scopedRefs = (value: unknown) => Array.isArray(value) && value.some(ref => ref && typeof ref === "object" && targets.has(`${ref.kind}:${ref.id}`));
-  const proposals = projectProposals.filter(proposal => scopedRefs(proposal.evidenceRefs));
+  // The association is recorded separately from the reviewed work version. Later
+  // snapshots can inherit it, while older snapshots and declarations retain their scope.
+  const scopeLinks = await tx.researchEvidenceEvent.findMany({
+    where: {
+      projectId, eventType: WORK_LINK_EVENT, resourceKind: "MANUSCRIPT", resourceId: manuscriptId,
+      OR: [{ currentVersionRef: snapshotId }, { createdAt: { lte: snapshot.createdAt } }],
+      ...(isHistoricalDeclaration && latestCheck ? { createdAt: { lte: latestCheck.createdAt } } : {}),
+    },
+    select: { metadata: true },
+  });
+  const linkedWorkIds = new Set(scopeLinks.flatMap(({ metadata }) => {
+    const contributionId = (metadata as { contributionId?: unknown } | null)?.contributionId;
+    return typeof contributionId === "string" ? [contributionId] : [];
+  }));
+  const proposals = projectProposals.filter(proposal => linkedWorkIds.has(proposal.id) || scopedRefs(proposal.evidenceRefs));
   const revisions = projectRevisions.filter(revision => Array.isArray(revision.evidenceSummary) && revision.evidenceSummary.some(item => item && typeof item === "object" && "evidenceRefs" in item && scopedRefs(item.evidenceRefs)));
   const proposalIds = proposals.map(p => p.id);
   const participants = proposalIds.length
@@ -637,6 +660,22 @@ async function gatherScopeState(
     : []) as unknown as ReviewedNonAuthorJustification[];
 
   const otherCandidateIds = [...historicalUserSet].filter(uid => !sourceMap.has(uid));
+  const workCandidates = viewerId === project.ownerId && !isHistoricalDeclaration && !official &&
+    !draft.attributionLockSnapshotId && !draft.archivedAt &&
+    !["ARCHIVED", "COMPLETED"].includes(project.status) && draft.version === snapshot.sourceVersion
+    ? projectProposals.filter(proposal => LINKABLE_WORK_STATUSES.includes(proposal.status))
+    : [];
+  const nonRejectedProjectProposals = projectProposals.filter(p => p.status !== "REJECTED");
+  const proposalIdsForPeople = (otherCandidateIds.length ? nonRejectedProjectProposals : workCandidates).map(p => p.id);
+  const projectWideParticipants = proposalIdsForPeople.length
+    ? await tx.contributionParticipant.findMany({ where: { proposalId: { in: proposalIdsForPeople } } })
+    : [];
+  const participantsByProposal = new Map<string, typeof projectWideParticipants>();
+  for (const participant of projectWideParticipants) {
+    const group = participantsByProposal.get(participant.proposalId) ?? [];
+    group.push(participant);
+    participantsByProposal.set(participant.proposalId, group);
+  }
 
   const allUserIds = [
     ...sourceMap.keys(),
@@ -648,8 +687,30 @@ async function gatherScopeState(
     ...rawReplies.map(r => r.repliedById),
     ...proposals.filter(p => p.status === "DISPUTED").map(p => p.contributorId),
     ...openIntegrityCases.map(c => c.reporterId),
+    ...workCandidates.flatMap(proposal => participantsByProposal.get(proposal.id)?.map(p => p.userId) ?? [proposal.contributorId]),
   ];
   const people = await workspacePeople(tx, allUserIds, viewerId);
+  const alreadyScopedWork = new Set(proposals.map(proposal => proposal.id));
+  const workContributionRecords: ManuscriptAttributionWorkRecord[] = workCandidates
+    .map(proposal => {
+      const recordParticipants = participantsByProposal.get(proposal.id) ??
+        [{ userId: proposal.contributorId, roles: proposal.roles }];
+      return {
+        id: proposal.id,
+        version: proposal.version,
+        title: proposal.title.trim() || proposal.description.slice(0, 120),
+        workDate: proposal.workDate.toISOString(),
+        reviewStatus: proposal.status === "ACCEPTED" ? "CONFIRMED" as const
+          : proposal.status === "SELF_RECORDED" ? "SELF_RECORDED" as const : "PENDING" as const,
+        linked: alreadyScopedWork.has(proposal.id),
+        participants: recordParticipants.map(p => ({
+          userId: p.userId,
+          name: people.get(p.userId)?.name ?? "Researcher",
+          creditRoles: creditRoles.filter(role => (p.roles.length ? p.roles : proposal.roles).includes(role)),
+        })),
+      };
+    })
+    .sort((a, b) => Number(a.linked) - Number(b.linked) || b.workDate.localeCompare(a.workDate) || a.id.localeCompare(b.id));
   const connectedOrcidRows = allUserIds.length
     ? await tx.academicIdentityLink.findMany({
         where: {
@@ -702,15 +763,8 @@ async function gatherScopeState(
   // Gather project-wide CRediT roles (outside this specific manuscript) for other project members/advisors
   const projectWideRoleMap = new Map<string, Set<CreditRole>>();
   const projectWideHasWork = new Set<string>();
-  const nonRejectedProjectProposals = projectProposals.filter(p => p.status !== "REJECTED");
   if (otherCandidateIds.length > 0 && nonRejectedProjectProposals.length > 0) {
     const otherCandidateSet = new Set(otherCandidateIds);
-    const projectWideParticipants =
-      typeof tx.contributionParticipant?.findMany === "function"
-        ? await tx.contributionParticipant.findMany({
-            where: { proposalId: { in: nonRejectedProjectProposals.map(p => p.id) } },
-          })
-        : [];
     const addProjectRoles = (uid: string, roles: string[]) => {
       if (!otherCandidateSet.has(uid)) return;
       projectWideHasWork.add(uid);
@@ -722,8 +776,8 @@ async function gatherScopeState(
       }
     };
     for (const prop of nonRejectedProjectProposals) {
-      const parts = projectWideParticipants.filter(p => p.proposalId === prop.id);
-      if (parts.length > 0) {
+      const parts = participantsByProposal.get(prop.id);
+      if (parts?.length) {
         for (const part of parts) addProjectRoles(part.userId, part.roles.length ? part.roles : prop.roles);
       } else {
         addProjectRoles(prop.contributorId, prop.roles);
@@ -1150,6 +1204,7 @@ async function gatherScopeState(
     connectedOrcidByUser,
     detectedContributors,
     eligibleProjectParticipants,
+    workContributionRecords,
     proposedAuthors,
     acknowledgements,
     omittedContributors,
@@ -1269,6 +1324,8 @@ function buildView(
     omittedContributors: visibleOmitted,
     detectedContributors: state.detectedContributors,
     ...(isActiveProjectMember ? { eligibleProjectParticipants: state.eligibleProjectParticipants } : {}),
+    ...(writable && !state.draft.attributionLockSnapshotId && state.workContributionRecords.length
+      ? { workContributionRecords: state.workContributionRecords } : {}),
     decisions: visibleDecisions,
     unreviewedContributorIds: state.unreviewedContributorIds,
     pendingAuthorIds: state.pendingAuthorIds,
@@ -1491,6 +1548,32 @@ export const manuscriptAttributionService = {
         throw AppError.notFound("Manuscript snapshot not found");
       }
       return buildView(state, actorId);
+    }, { maxWait: 10000, timeout: 20000 });
+  },
+
+  async linkWorkContribution(
+    projectId: string, actorId: string, manuscriptId: string, snapshotId: string,
+    input: z.infer<typeof linkAttributionWorkSchema>,
+  ): Promise<ManuscriptAttributionCheckView> {
+    return getPrisma().$transaction(async tx => {
+      await lockProjectAccounts(tx, [actorId], projectId);
+      await assertActiveProjectAccount(tx, actorId);
+      const state = await gatherScopeState(tx, projectId, manuscriptId, snapshotId, actorId);
+      if (state.project.deletedAt || state.project.ownerId !== actorId) throw AppError.notFound("Manuscript snapshot not found");
+      const view = buildView(state, actorId);
+      if (!view.viewerCanManage || state.draft.attributionLockSnapshotId || state.project.status === "COMPLETED") {
+        throw AppError.conflict("Open the current editable attribution round before linking research work.");
+      }
+      const work = state.workContributionRecords.find(record => record.id === input.contributionId);
+      if (!work) throw AppError.notFound("Research contribution is unavailable for this manuscript.");
+      if (work.version !== input.expectedVersion) throw AppError.conflict("The contribution changed. Reload and review its current version.");
+      if (work.linked) return view;
+      await researchLedgerService.record({
+        tx, projectId, actorId, eventType: WORK_LINK_EVENT, resourceKind: "MANUSCRIPT", resourceId: manuscriptId,
+        currentVersionRef: snapshotId, artifactVersion: work.version, retentionClass: "ATTRIBUTION_RECORD",
+        metadata: { contributionId: work.id, snapshotId },
+      });
+      return buildView(await gatherScopeState(tx, projectId, manuscriptId, snapshotId, actorId), actorId);
     }, { maxWait: 10000, timeout: 20000 });
   },
 

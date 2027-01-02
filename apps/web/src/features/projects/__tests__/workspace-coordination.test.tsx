@@ -18,7 +18,10 @@ vi.mock("@dnd-kit/react", () => ({ KeyboardSensor: class {}, PointerSensor: { co
 vi.mock("@dnd-kit/react/sortable", () => ({ useSortable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragSource: false }), isSortable: () => false }));
 const mocks = vi.hoisted(() => Object.fromEntries(["gapEvidence", "plan", "savePlan", "updatePlanDraft", "snapshotPlan", "restorePlan", "planThreads", "createPlanThread", "planHistory", "shares", "overview", "comments", "comment", "people", "artifacts", "tasks", "taskBoard", "moveTask", "task", "saveTask", "milestones", "saveMilestone", "discussions", "discussion", "saveDiscussion", "reply", "resolve", "decisions", "saveDecision", "history"].map(key => [key, vi.fn()])));
 vi.mock("../api/workspace.api", () => ({ workspaceApi: mocks }));
-vi.mock("../api/screening.api", () => ({ screeningApi: { workspaceSummary: async () => ({ myActiveClaims: [], pendingConsensus: [], pendingAdjudications: [] }) } }));
+vi.mock("../api/screening.api", () => ({ screeningApi: {
+  workspaceSummary: async () => ({ myActiveClaims: [], pendingConsensus: [], pendingAdjudications: [] }),
+  assignedReviews: async () => empty,
+} }));
 vi.mock("@/features/gaps/api/gaps.api", () => ({ gapsApi: { evidence: mocks.gapEvidence } }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, unknown>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));

@@ -181,7 +181,7 @@ function WorkspaceSidebar({
   const unavailable = status === 403 || status === 404;
   const { data: mentor } = useProjectMentorFallback(id, Boolean(id && (unavailable || currentProject?.isPublicSummary)));
   const project = unavailable ? undefined : currentProject ? (currentProject.accessRole ? currentProject : undefined) : projects?.find(item => item._id === id);
-  const { totalUnreadCount: chatUnreadCount } = useProjectChatUnread(id, Boolean(id && project));
+  const { totalUnreadCount: chatUnreadCount, supportAttentionCount, markSupportAttentionSeen } = useProjectChatUnread(id, Boolean(id && project));
   const loading = !!id && !unavailable && !project && (projectsLoading || projectLoading);
   // The directory redirects as soon as its query settles. Opening its picker
   // before that decision flashes a dropdown on the first visit.
@@ -197,6 +197,13 @@ function WorkspaceSidebar({
   const inlinePicker = directoryNeedsChoice && !collapsed;
   const active = resolveProjectTab(params.get("tab"));
   const rawTab = params.get("tab");
+  const supportViewParam = params.get("view");
+  const guidanceSectionParam = params.get("guidanceSection");
+  useEffect(() => {
+    if (active === "support" && supportAttentionCount > 0 && (supportViewParam === "mentors" || guidanceSectionParam === "proposals")) {
+      markSupportAttentionSeen?.();
+    }
+  }, [active, supportAttentionCount, supportViewParam, guidanceSectionParam, markSupportAttentionSeen]);
   useEffect(() => {
     if (!userId || !id || (!project && (!mentor || user?.academicRole === "LECTURER"))) return;
     writeLastVisitedProject(userId, id, rawTab);
@@ -205,6 +212,12 @@ function WorkspaceSidebar({
     if (!(await canLeaveWorkspace())) return;
     const next = new URLSearchParams();
     next.set("tab", tab);
+    if (tab === "support" && supportAttentionCount > 0) {
+      next.set("view", "mentors");
+      next.set("guidance", "1");
+      next.set("guidanceSection", "proposals");
+      markSupportAttentionSeen?.();
+    }
     if (params.get("q")) next.set("q", params.get("q")!);
     setParams(next);
     onNavigate?.();
@@ -276,7 +289,7 @@ function WorkspaceSidebar({
           <ProjectsListPage compact />
         </div>
       </details>
-      {id && (project || loading) && <ProjectSectionNav activeTab={active} onChange={navigate} paperCount={project?.paperCount ?? 0} memberCount={project?.memberCount ?? 0} chatUnreadCount={chatUnreadCount} loading={loading} collapsed={collapsed} />}
+      {id && (project || loading) && <ProjectSectionNav activeTab={active} onChange={navigate} paperCount={project?.paperCount ?? 0} memberCount={project?.memberCount ?? 0} chatUnreadCount={chatUnreadCount} supportAttentionCount={supportAttentionCount} loading={loading} collapsed={collapsed} />}
     </AppSingleSidebar>
   );
 }

@@ -55,6 +55,8 @@ export const screeningQueueVi: Record<string, string> = {
   "Choose one reviewer": "Chọn một người đánh giá",
   "Choose one or two reviewers": "Chọn một hoặc hai người đánh giá",
   "Review deadline": "Thời hạn đánh giá",
+  "Assigned paper reviews": "Bài báo được phân công",
+  "Task source": "Nguồn công việc",
   "No deadline (does not auto-expire)": "Không giới hạn (không tự trả suất)",
   "24 hours": "24 giờ",
   "48 hours": "48 giờ",

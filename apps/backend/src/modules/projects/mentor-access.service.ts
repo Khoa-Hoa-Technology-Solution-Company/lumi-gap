@@ -455,7 +455,7 @@ export const mentorAccessService = {
       const mentorUserIds = [...new Set(rows.map(r => r.mentorUserId))];
       const requestIds = [...new Set(rows.map(r => r.requestId))];
       const relationshipIds = [...new Set(rows.flatMap(r => r.relationshipId ? [r.relationshipId] : []))];
-      const [assignmentGrants, mentorUsers, mentorProfiles, mentorshipRequests, allActiveShares, relationships, chatSummaries] = await Promise.all([
+      const [assignmentGrants, mentorUsers, mentorProfiles, mentorshipRequests, allActiveShares, relationships, chatSummaries, pendingWorkRows] = await Promise.all([
         rowIds.length
           ? c.tx.reviewerAssignment.findMany({ where: { mentorAccessId: { in: rowIds }, status: { in: ["assigned", "accepted", "completed"] } } })
           : Promise.resolve([]),
@@ -542,8 +542,62 @@ export const mentorAccessService = {
               ) latest ON true
             `
           : Promise.resolve([]),
+        c.role && rowIds.length
+          ? c.tx.$queryRaw<Array<{ accessId: string; cnt: number; sig: string | null }>>`
+              SELECT
+                f.access_id::text AS "accessId",
+                COUNT(DISTINCT f.id)::int AS "cnt",
+                STRING_AGG(
+                  DISTINCT (f.id::text || ':' || f.status || ':' || f.version::text || ':' || COALESCE(latest_res.sig, '')),
+                  ',' ORDER BY (f.id::text || ':' || f.status || ':' || f.version::text || ':' || COALESCE(latest_res.sig, ''))
+                ) AS "sig"
+              FROM mentor_feedback f
+              JOIN mentor_access_events e
+                ON e.project_id = f.project_id
+                AND e.access_id = f.access_id
+                AND e.type = 'FEEDBACK_CREATED'
+                AND e.details->>'feedbackId' = f.id::text
+                AND e.details->'guidance' ? 'taskProposal'
+              LEFT JOIN LATERAL (
+                SELECT result.status AS "status", (result.id::text || ':' || result.status) AS "sig"
+                FROM mentor_feedback result
+                JOIN mentor_access_events re
+                  ON re.project_id = result.project_id
+                  AND re.access_id = result.access_id
+                  AND re.type = 'FEEDBACK_CREATED'
+                  AND re.details->>'feedbackId' = result.id::text
+                  AND re.details ? 'resultReport'
+                WHERE result.project_id = f.project_id
+                  AND result.access_id = f.access_id
+                  AND result.reply_to_id = f.id
+                ORDER BY result.created_at DESC, result.id DESC
+                LIMIT 1
+              ) latest_res ON true
+              WHERE f.project_id = ${c.project.id}::uuid
+                AND f.access_id = ANY(ARRAY[${Prisma.join(rowIds.map(id => Prisma.sql`${id}::uuid`))}]::uuid[])
+                AND f.reply_to_id IS NULL
+                AND f.status NOT IN ('RESOLVED', 'REJECTED', 'WITHDRAWN')
+                AND (
+                  f.status = 'PENDING'
+                  OR (
+                    f.status = 'ASSIGNED'
+                    AND EXISTS (
+                      SELECT 1 FROM project_tasks task
+                      WHERE task.project_id = f.project_id
+                        AND task.target_kind = 'MENTOR_FEEDBACK'
+                        AND task.target_id = f.id
+                        AND task.deleted_at IS NULL
+                        AND task.status <> 'DONE'
+                    )
+                  )
+                  OR (f.status IN ('ACCEPTED', 'ASSIGNED') AND latest_res.status = 'REJECTED')
+                )
+              GROUP BY f.access_id
+            `
+          : Promise.resolve([]),
       ]);
       const chatSummaryByMentor = new Map(chatSummaries.map(s => [s.mentorId, s]));
+      const pendingWorkByAccess = new Map(pendingWorkRows.map(row => [row.accessId, { cnt: row.cnt, sig: row.sig }]));
       const mentorUserMap = new Map(mentorUsers.map(u => [u.id, u]));
       const mentorProfileMap = new Map(mentorProfiles.map(p => [p.userId, p]));
       const requestMap = new Map(mentorshipRequests.map(r => [r.id, r]));
@@ -604,7 +658,10 @@ export const mentorAccessService = {
             }
           : null;
         const unreadCount = canReadChat && effective ? (chatSummary?.unreadCount ?? 0) : 0;
-        policies.push({ ...(confirmedSupportNeeds.length ? { confirmedSupportNeeds } : {}), ...(mentoringScope ? { mentoringScope } : {}), mentorRole: role?.mentorRole, startedAt: role?.startedAt.toISOString(), mentorInstitution: mentorProfileAccessible ? person.institution : null, mentorAvatarUrl, mentorProfileAccessible, mentorPublicHandle: mentorProfileAccessible ? mentorProfile?.publicHandle ?? null : null, unreadCount, latestMessage, reviewResources, policy: await policyDto(c.tx, row, effective), mentorId: row.mentorUserId, mentorName: person.fullName, invitationState, shares: shares.map(({ sharedById, accessId: _accessId, ...s }) => ({ ...s, canUnshare: c.role === "OWNER" || Boolean(c.role) && sharedById === c.actorId, kind: s.kind as MentorResourceKind, accessMode: s.accessMode as "VIEW" | "COMMENT" | null, canComment: !["ARCHIVED", "COMPLETED"].includes(c.project.status) && canCommentMentorShare(row, s), createdAt: s.createdAt.toISOString(), revokedAt: s.revokedAt?.toISOString() ?? null })) });
+        const pendingWorkInfo = effective ? pendingWorkByAccess.get(row.id) : undefined;
+        const pendingWorkCount = pendingWorkInfo?.cnt ?? 0;
+        const pendingWorkSignature = pendingWorkCount > 0 ? (pendingWorkInfo?.sig ?? null) : null;
+        policies.push({ ...(confirmedSupportNeeds.length ? { confirmedSupportNeeds } : {}), ...(mentoringScope ? { mentoringScope } : {}), mentorRole: role?.mentorRole, startedAt: role?.startedAt.toISOString(), mentorInstitution: mentorProfileAccessible ? person.institution : null, mentorAvatarUrl, mentorProfileAccessible, mentorPublicHandle: mentorProfileAccessible ? mentorProfile?.publicHandle ?? null : null, unreadCount, pendingWorkCount, pendingWorkSignature, latestMessage, reviewResources, policy: await policyDto(c.tx, row, effective), mentorId: row.mentorUserId, mentorName: person.fullName, invitationState, shares: shares.map(({ sharedById, accessId: _accessId, ...s }) => ({ ...s, canUnshare: c.role === "OWNER" || Boolean(c.role) && sharedById === c.actorId, kind: s.kind as MentorResourceKind, accessMode: s.accessMode as "VIEW" | "COMMENT" | null, canComment: !["ARCHIVED", "COMPLETED"].includes(c.project.status) && canCommentMentorShare(row, s), createdAt: s.createdAt.toISOString(), revokedAt: s.revokedAt?.toISOString() ?? null })) });
       }
       // Basic collaboration context for accepted mentors; never expose the private plan, description, or private profile fields.
       const members = await c.tx.projectMember.findMany({ where: { projectId: c.project.id, status: "ACTIVE" }, select: { userId: true } });

@@ -59,7 +59,13 @@ export async function reconcileScreeningObligations(c: WorkspaceContext) {
     const assigned = assignments.filter(a => a.roundId === r.id);
     const dispute = cases.find(row => row.roundId === r.id && row.active);
     for (const a of assigned) {
-      const claim = claims.find(e => e.roundId === r.id && (e.actorId === a.reviewerId || (e.details as { assignmentId?: string }).assignmentId === a.id) && ((e.result as { assignmentId?: string }).assignmentId === a.id || (e.details as { assignmentId?: string }).assignmentId === a.id));
+      const claim = claims.find(e => {
+        if (e.roundId !== r.id) return false;
+        const details = e.details as { assignmentId?: string; alreadyHeld?: boolean };
+        if (details.alreadyHeld) return false;
+        const result = e.result as { assignmentId?: string };
+        return details.assignmentId === a.id || (e.actorId === a.reviewerId && result.assignmentId === a.id);
+      });
       const instance = `review:${a.id}:${claim?.id ?? "initial"}`;
       if (a.submittedAt || enabled && a.active && live.has(a.reviewerId) && !final(r)) {
         desired.push({ round: r, actor: a.reviewerId, kind: "REVIEW", instance, dueAt: a.dueAt, completedAt: a.submittedAt, status: a.submittedAt ? "DONE" : "TODO", reason: a.submittedAt ? "Đã gửi phiếu đánh giá" : "Chờ bạn gửi phiếu" });

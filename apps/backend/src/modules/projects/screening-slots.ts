@@ -28,10 +28,11 @@ export function countLeaseExtensionsFromAudits(
       count++;
       continue;
     }
-    if ((audit.type === "ROUND_CLAIMED" || audit.type === "NEXT_ROUND_CLAIMED" || audit.type === "ROUND_RELEASED") && audit.actorId === reviewerId) {
+    const details = (audit.details ?? null) as Record<string, unknown> | null;
+    if (audit.type === "ROUND_RELEASED" && audit.actorId === reviewerId) break;
+    if ((audit.type === "ROUND_CLAIMED" || audit.type === "NEXT_ROUND_CLAIMED") && audit.actorId === reviewerId && details?.alreadyHeld !== true) {
       break;
     }
-    const details = (audit.details ?? null) as Record<string, unknown> | null;
     if (audit.type === "CLAIM_EXPIRED" && details?.reviewerId === reviewerId) {
       break;
     }
@@ -424,7 +425,7 @@ export async function claimScreeningSlot(c: WorkspaceContext, round: ScreeningRo
   const occupied = rows.filter(a => occupiedScreeningSlot(a, now) && (a.submittedAt || peopleSet.has(a.reviewerId)));
   const own = occupied.find(a => a.reviewerId === c.actorId);
   if (own?.submittedAt) throw AppError.conflict("Bạn đã gửi phiếu cho vòng này");
-  if (own) return { paperId: round.paperId, roundId: round.id, assignmentId: own.id, dueAt: own.dueAt?.toISOString() ?? null };
+  if (own) return { paperId: round.paperId, roundId: round.id, assignmentId: own.id, dueAt: own.dueAt?.toISOString() ?? null, alreadyHeld: true };
   if (occupied.length >= s.requiredReviewers) throw AppError.conflict("Đã đủ reviewer. Vui lòng chọn bài khác trong hàng đợi");
   const heldCount = await countActiveTimedQueueClaims(c, c.actorId, now, round.id);
   if (heldCount >= MAX_ACTIVE_QUEUE_CLAIMS) {
@@ -441,5 +442,5 @@ export async function claimScreeningSlot(c: WorkspaceContext, round: ScreeningRo
   const a = await c.tx.screeningAssignment.upsert({ where: { roundId_reviewerId: { roundId: round.id, reviewerId: c.actorId } },
     create: { projectId: c.project.id, roundId: round.id, reviewerId: c.actorId, dueAt }, update: { active: true, dueAt } });
   await c.tx.screeningRound.update({ where: { id: round.id }, data: { status: "IN_REVIEW", version: { increment: 1 } } });
-  return { paperId: round.paperId, roundId: round.id, assignmentId: a.id, dueAt: dueAt.toISOString() };
+  return { paperId: round.paperId, roundId: round.id, assignmentId: a.id, dueAt: dueAt.toISOString(), alreadyHeld: false };
 }

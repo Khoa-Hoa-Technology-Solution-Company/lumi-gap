@@ -11,6 +11,7 @@ import { WorkspaceTasksPanel } from "../components/workspace-tasks";
 const mocks = vi.hoisted(() => ({
   workspaceSummary: vi.fn(),
   automaticTasksPage: vi.fn(),
+  assignedReviews: vi.fn(),
   taskBoard: vi.fn(),
   task: vi.fn(),
   tasks: vi.fn(),
@@ -176,6 +177,7 @@ describe("Task list artifact links popup and new tab behavior", () => {
 
     mocks.workspaceSummary.mockResolvedValue(baseSummary);
     mocks.automaticTasksPage.mockResolvedValue(empty);
+    mocks.assignedReviews.mockResolvedValue(empty);
     mocks.taskBoard.mockResolvedValue({
       counts: { TODO: 3, IN_PROGRESS: 0, IN_REVIEW: 0, BLOCKED: 0, DONE: 0 },
       columns: {

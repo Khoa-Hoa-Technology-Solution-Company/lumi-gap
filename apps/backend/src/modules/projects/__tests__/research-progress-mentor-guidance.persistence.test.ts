@@ -632,6 +632,10 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
     const payload = { ...assignment, sourceFeedbackId: source.id, shareId: share.id };
     const [created, retry] = await Promise.all([assign(payload), assign(payload)]);
     expect(retry).toEqual(created);
+    const attention = async (actor: string) => (await access.workspace(f.projectId, actor)).policies.find(entry => entry.policy.id === f.accessA);
+    expect(await attention(f.owner)).toMatchObject({ pendingWorkCount: 1, pendingWorkSignature: expect.any(String) });
+    expect(await attention(f.member)).toMatchObject({ pendingWorkCount: 1 });
+    expect(await attention(f.mentorA)).toMatchObject({ pendingWorkCount: 0, pendingWorkSignature: null });
     await expect(assign({ ...payload, title: "Different work with same key" })).rejects.toThrow();
     const task = await db.projectTask.findUniqueOrThrow({ where: { id: created.taskId } });
     expect(task).toMatchObject({ status: "TODO", assigneeId: f.member, createdById: f.mentorA, targetId: created.feedbackId });
@@ -659,8 +663,10 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
     expect(await access.reportTaskResult(f.projectId, f.member, f.accessA, created.feedbackId, resultPayload)).toEqual(submitted);
     expect((await access.feedback(f.projectId, f.mentorA, f.accessA, 1, undefined, { section: "proposals", taskState: "AWAITING_REVIEW" })).total).toBe(1);
     await access.reviewTaskResult(f.projectId, f.mentorA, f.accessA, created.feedbackId, { resultId: submitted.id, outcome: "NEEDS_SUPPLEMENT", note: "Include the raw number of controls.", clientKey: randomUUID() });
+    expect(await attention(f.owner)).toMatchObject({ pendingWorkCount: 1 });
     const updated = await access.reportTaskResult(f.projectId, f.member, f.accessA, created.feedbackId, { ...resultPayload, summary: "Included the raw number and protocol.", clientKey: randomUUID() });
     await access.reviewTaskResult(f.projectId, f.mentorA, f.accessA, created.feedbackId, { resultId: updated.id, outcome: "CONFIRMED", note: "Baseline verified.", clientKey: randomUUID() });
+    expect(await attention(f.owner)).toMatchObject({ pendingWorkCount: 0, pendingWorkSignature: null });
     expect((await access.feedback(f.projectId, f.mentorA, f.accessA, 1, undefined, { threadId: created.feedbackId })).items[0]?.resultReports?.map(row => row.review?.outcome)).toEqual(["CONFIRMED", "NEEDS_SUPPLEMENT"]);
 
     const withdrawable = await assign({ ...assignment, clientKey: randomUUID(), assigneeId: secondMember });

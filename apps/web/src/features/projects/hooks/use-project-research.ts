@@ -5,7 +5,8 @@ import { isProjectDetailQuery } from "../utils/project-workspace-navigation";
 export function useResearchResource<T>(id: string, key: readonly unknown[], load: () => Promise<T>, enabled = true, pollWhile?: (data: T | undefined) => boolean, pollInterval = 2500) {
   const actorId = useAuthStore(state => state.user?.id);
   // Another member may assign a review while the recipient is in a different tab.
-  const liveScreening = key[0] === "screening-workspace-summary" || key[0] === "screening-automatic-tasks-page" || key[0] === "screening-queue";
+  const liveScreening = key[0] === "screening-workspace-summary" || key[0] === "screening-automatic-tasks-page" ||
+    key[0] === "screening-queue" || key[0] === "screening-assigned-reviews";
   return useQuery({
     queryKey: ["project-research", actorId, id, ...key],
     queryFn: load,
