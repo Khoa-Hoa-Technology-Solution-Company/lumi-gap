@@ -7,7 +7,6 @@ import {
   groupBy, isPublicResearchProject, isScholarlyPublication, projectParticipation, safePublicationUrl, type PublicPublicationProof,
 } from "../projects/public-research-project.js";
 
-import { CLOSED_MENTORED_PROJECT_STATUSES, effectiveMaxActiveProjects, readMaxActiveProjects } from "../projects/academic-relationship-access.js";
 import { mentorshipHistoryStatuses } from "../projects/mentorship-history.js";
 
 const pageSize = 15;
@@ -275,25 +274,20 @@ async function readPortfolio(
   const slice = <T>(items: T[]) => items.slice(offset, offset + pageSize);
   const support = (profile?.supportAvailability ?? {}) as { enabled?: boolean; maxActiveProjects?: number; externalGroupCount?: number };
   const privateProjectIds = new Set(projects.filter(row => row.visibility === "PRIVATE").map(row => row.projectId));
-  const activeProjectCount = mentoringProjects.filter(
-    row => row.mentorshipStatus === "ACTIVE" && !(CLOSED_MENTORED_PROJECT_STATUSES as readonly string[]).includes(row.stage),
-  ).length;
-  const completedMentorshipCount = mentoringProjects.filter(
-    row => row.mentorshipStatus === "COMPLETED" || (row.mentorshipStatus === "ACTIVE" && row.stage === "COMPLETED"),
-  ).length;
-  const maxActiveProjects = owner ? readMaxActiveProjects(support) : null;
-  const effectiveCap = owner ? effectiveMaxActiveProjects(support) : null;
+  const activeProjectCount = mentoringProjects.filter(row => row.mentorshipStatus === "ACTIVE").length;
+  const completedMentorshipCount = mentoringProjects.filter(row => row.mentorshipStatus === "COMPLETED").length;
+  const maxActiveProjects = owner && Number.isInteger(support.maxActiveProjects) && support.maxActiveProjects! > 0 ? support.maxActiveProjects! : null;
   return {
     counts: { publications: publications.length, projects: projects.length, outputs: outputs.length, contributions: contributions.length },
     page, pageSize, publications: slice(publications), publicationReferences: slice(references), publicationReferenceCount: references.length,
     projects: slice(projects), outputs: slice(outputs), contributions: slice(contributions),
     ...(profile?.academicRole === "LECTURER" || mentoringProjects.length ? {
       mentoringActivity: {
-        acceptingNew: verifiedLecturer && support.enabled === true && (effectiveCap === null || activeProjectCount < effectiveCap),
-        capacityReached: effectiveCap !== null && activeProjectCount >= effectiveCap,
+        acceptingNew: verifiedLecturer && support.enabled === true && (maxActiveProjects === null || activeProjectCount < maxActiveProjects),
+        capacityReached: maxActiveProjects !== null && activeProjectCount >= maxActiveProjects,
         activeProjectCount, completedMentorshipCount,
-        endedMentorshipCount: Math.max(0, mentoringProjects.length - activeProjectCount - completedMentorshipCount),
-        maxActiveProjects, remainingSlots: effectiveCap === null ? null : Math.max(0, effectiveCap - activeProjectCount),
+        endedMentorshipCount: mentoringProjects.length - activeProjectCount - completedMentorshipCount,
+        maxActiveProjects, remainingSlots: maxActiveProjects === null ? null : Math.max(0, maxActiveProjects - activeProjectCount),
         externalGroupCount: owner ? support.externalGroupCount ?? null : null,
         privateActiveCount: owner ? mentoringProjects.filter(row => row.mentorshipStatus === "ACTIVE" &&
           privateProjectIds.has(row.projectId)).length : 0,

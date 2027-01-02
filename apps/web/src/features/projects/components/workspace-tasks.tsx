@@ -50,7 +50,6 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
   if (selected !== "new" && detail.isLoading) return <WorkspaceLoading />;
   if (selected !== "new" && !detail.data) return <WorkspaceError error={detail.error} retry={() => void detail.refetch()} />;
   const task = detail.data?.task;
-  const teamWork = task?.mentorOrigin?.proposalStatus === "ACCEPTED";
   readOnly = readOnly || Boolean(task?.deletedAt);
   return <div className="task-drawer-body"><Button size="sm" variant="ghost" onClick={onClose}><ArrowLeft className="mr-2 h-4 w-4" />{t("Back to tasks")}</Button>
     {task?.deletedAt && <p className="coord-share-notice" role="status">{t("This task was deleted. Its history is retained.")}</p>}
@@ -72,7 +71,7 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 font-semibold text-primary">
             <GraduationCap className="h-4 w-4 shrink-0" />
-            <span>{t(teamWork ? "mentorGuidance.teamWork" : ["ASSIGNED", "WITHDRAWN"].includes(task.mentorOrigin.proposalStatus) ? "mentorGuidance.directAssignment" : "mentorGuidance.mentorProposedBadge")}</span>
+            <span>{["ASSIGNED", "WITHDRAWN"].includes(task.mentorOrigin.proposalStatus) ? t("mentorGuidance.directAssignment") : t("mentorGuidance.mentorProposedBadge")}</span>
             <span className="text-muted-foreground font-normal">· {task.mentorOrigin.mentorName}</span>
           </div>
           <Link
@@ -139,7 +138,7 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
         />
       </section>
     )}
-    <TaskEditor projectId={projectId} task={task} teamWork={teamWork} initialStatus={initialStatus} parentTaskId={parentTaskId} initialLink={initialLink} readOnly={readOnly} onRefresh={() => detail.refetch()} onSaved={onSaved} />
+    <TaskEditor projectId={projectId} task={task} initialStatus={initialStatus} parentTaskId={parentTaskId} initialLink={initialLink} readOnly={readOnly} onRefresh={() => detail.refetch()} onSaved={onSaved} />
     {task && <><div className="task-provenance"><span>{t("Created by")} <strong>{task.creator.name}</strong> · <WorkspaceDate value={task.createdAt} /></span><span>{t("Updated")}: <WorkspaceDate value={task.updatedAt} /></span>{task.completedAt && <span>{t("Completed")}: <WorkspaceDate value={task.completedAt} />{task.completedBy ? ` · ${task.completedBy.name}` : ""}</span>}</div>
       <WorkspaceArtifactLink
         projectId={projectId}
@@ -165,7 +164,7 @@ function TaskDetail({ projectId, selected, readOnly, onClose, onSaved, onSelect,
     </>}
   </div>;
 }
-function TaskEditor({ projectId, task, teamWork, readOnly, onSaved, initialStatus, parentTaskId, initialLink, onRefresh }: { projectId: string; task?: WorkspaceTask; teamWork: boolean; readOnly: boolean; onSaved: (id: string) => void; initialStatus: WorkspaceTaskStatus; parentTaskId: string | null; initialLink: WorkspaceLink | null; onRefresh: () => Promise<unknown> }) {
+function TaskEditor({ projectId, task, readOnly, onSaved, initialStatus, parentTaskId, initialLink, onRefresh }: { projectId: string; task?: WorkspaceTask; readOnly: boolean; onSaved: (id: string) => void; initialStatus: WorkspaceTaskStatus; parentTaskId: string | null; initialLink: WorkspaceLink | null; onRefresh: () => Promise<unknown> }) {
   const { t, language } = useI18n(); const initial = task ? taskToForm(task) : { ...newTask, status: initialStatus, parentTaskId, link: initialLink };
   const isVi = language === "vi";
   const todayUtc = new Date().toISOString().slice(0, 10);
@@ -192,7 +191,7 @@ function TaskEditor({ projectId, task, teamWork, readOnly, onSaved, initialStatu
         </section>
         {!readOnly && task?.mentorOrigin?.proposalStatus !== "ASSIGNED" && <WorkspaceArtifactPicker projectId={projectId} value={form.link} onChange={value => field("link", value)} />}
       </div><aside className="task-properties"><h3>{t("Properties")}</h3><label>{t("Status")}<select value={form.status} onChange={e => field("status", e.target.value as SaveWorkspaceTask["status"])}>{Object.entries(taskLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label><label>{t("Priority")}<select value={form.priority ?? "MEDIUM"} onChange={e => field("priority", e.target.value as SaveWorkspaceTask["priority"])}>{Object.entries(taskPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
-          {!readOnly ? <WorkspacePeoplePicker projectId={projectId} label={teamWork ? t("mentorGuidance.teamWorkLead") : undefined} emptyLabel={teamWork ? t("mentorGuidance.assignTeam") : undefined} value={form.assigneeId ? [form.assigneeId] : []} onChange={ids => field("assigneeId", ids[0] ?? null)} /> : <label>{t(teamWork ? "mentorGuidance.teamWorkLead" : "Assignee")}<input value={task?.assignee?.name ?? t(teamWork ? "mentorGuidance.assignTeam" : "Unassigned")} readOnly /></label>}
+          {!readOnly ? <WorkspacePeoplePicker projectId={projectId} value={form.assigneeId ? [form.assigneeId] : []} onChange={ids => field("assigneeId", ids[0] ?? null)} /> : <label>{t("Assignee")}<input value={task?.assignee?.name ?? t("Unassigned")} readOnly /></label>}
           <label>
             {t("Deadline, optional")}
             <input

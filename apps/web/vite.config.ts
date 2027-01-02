@@ -1,21 +1,7 @@
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
 import { flattenLocales } from "./vite.flatten-locales";
-
-function devDependencyCache(): Plugin {
-  return {
-    name: "lumigap-dev-dependency-cache",
-    apply: "serve",
-    config(config, { isPreview }) {
-      if (isPreview || config.cacheDir) return;
-      const { port = 3000, strictPort } = config.server ?? {};
-      // Servers that can fall back to another port may be running concurrently.
-      const instance = strictPort && port > 0 ? `port-${port}` : `process-${process.pid}`;
-      return { cacheDir: path.resolve(__dirname, "node_modules", ".vite", instance) };
-    },
-  };
-}
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command, isPreview, mode }) => {
@@ -23,7 +9,7 @@ export default defineConfig(({ command, isPreview, mode }) => {
   const publicConfig = loadEnv(mode, envDir, "API_PORT");
   return {
     envDir,
-    plugins: [devDependencyCache(), react(), flattenLocales()],
+    plugins: [react(), flattenLocales()],
     // Generated preview/QA HTML is not an application entry point.
     optimizeDeps: {
       entries: ["index.html"],

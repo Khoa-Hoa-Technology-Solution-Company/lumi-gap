@@ -452,7 +452,6 @@
 }
 
 .mentor-message-chat .project-chat-body {
-  flex: 0 0 auto;
   height: clamp(340px, calc(100dvh - 320px), 660px);
 }
 
@@ -672,7 +671,6 @@
   }
 
   .mentor-message-chat .project-chat-body {
-    flex: 0 0 auto;
     height: clamp(360px, calc(100svh - 280px), 580px);
   }
 

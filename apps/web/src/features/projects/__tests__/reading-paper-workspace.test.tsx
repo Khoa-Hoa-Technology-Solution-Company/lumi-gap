@@ -690,7 +690,7 @@ describe("Paper Reading & Assessment Workspace", () => {
     expect(document.body.textContent).toContain("Phạm vi nguồn: Chưa xác định");
   });
 
-  it("offers one-step atomic solo recovery ('Chuyển sang 1 người đánh giá') on legacy 0/2 solo rounds without showing a deadlocked review form", async () => {
+  it("offers one-step atomic solo recovery ('Sử dụng đánh giá cá nhân') on legacy 0/2 solo rounds without showing a deadlocked review form", async () => {
     const legacySolo0of2: ScreeningRoundView = {
       ...baseRound,
       assigned: 0,
@@ -723,7 +723,7 @@ describe("Paper Reading & Assessment Workspace", () => {
     expect(document.querySelector('input[type="radio"][value="INCLUDE"]')).toBeNull();
 
     const adoptBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b =>
-      b.textContent?.includes("Chuyển sang 1 người đánh giá"),
+      b.textContent?.includes("Sử dụng đánh giá cá nhân"),
     );
     expect(adoptBtn).toBeDefined();
     await act(async () => adoptBtn!.click());

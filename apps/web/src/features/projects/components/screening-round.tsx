@@ -1423,7 +1423,7 @@ function RoundRecoveryBanner({
         <div className="space-y-1 min-w-0">
           <h5 className="text-sm font-semibold text-foreground">
             {isOneStepSolo
-              ? "Dự án hiện chỉ có 1 thành viên — chưa đủ 2 người để chấm bài này"
+              ? "Dự án hiện có 1 thành viên — chưa thể hoàn tất vòng 2 reviewer"
               : isSettingsOutdated
                 ? `Vòng chưa có phiếu đang dùng cấu hình cũ (${recovery.requiredReviewers} reviewer)`
                 : isUnderstaffed
@@ -1434,7 +1434,7 @@ function RoundRecoveryBanner({
           </h5>
           <p className="text-muted-foreground leading-relaxed">
             {isOneStepSolo
-              ? "Bài này chưa có phiếu đánh giá nào. Bạn có thể chuyển dự án về chế độ 1 người đánh giá để chấm ngay (lịch sử cũ vẫn được giữ nguyên), hoặc chờ mời thêm thành viên mới."
+              ? "Vòng này chưa có phiếu gửi. Chuyển sang đánh giá cá nhân (1 reviewer) sẽ cập nhật cấu hình tương lai và thay thế vòng chưa có phiếu có lưu lịch sử."
               : isSettingsOutdated
                 ? "Dự án đã cập nhật sang quy trình đánh giá mới. Vì vòng này chưa có phiếu gửi nào, bạn có thể thay thế theo cấu hình hiện hành (có lưu vết kiểm toán)."
                 : isUnderstaffed
@@ -1462,7 +1462,7 @@ function RoundRecoveryBanner({
               checked={applyToFuture}
               onChange={e => setApplyToFuture(e.target.checked)}
             />
-            <span>Chuyển dự án sang 1 người đánh giá (áp dụng cho bài này và các bài thêm mới)</span>
+            <span>Áp dụng đánh giá cá nhân (1 reviewer) cho vòng này và các vòng mới</span>
           </label>
           {mismatchCount > 1 && (
             <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
@@ -1472,7 +1472,7 @@ function RoundRecoveryBanner({
                 checked={replaceAllUnsubmitted}
                 onChange={e => setReplaceAllUnsubmitted(e.target.checked)}
               />
-              <span>Chuyển luôn cả {mismatchCount} bài đang chờ 2 người (chưa có phiếu) trong dự án</span>
+              <span>Thay thế đồng thời toàn bộ {mismatchCount} vòng 0/2 chưa có phiếu trong dự án</span>
             </label>
           )}
         </div>
@@ -1506,7 +1506,7 @@ function RoundRecoveryBanner({
                     }),
               );
               if (ok) {
-                toast.success("Đã chuyển sang chế độ 1 người đánh giá.");
+                toast.success("Đã chuyển sang đánh giá cá nhân (1 reviewer).");
                 if (nextRoundId) {
                   const next = new URLSearchParams(params);
                   next.set("round", nextRoundId);
@@ -1519,7 +1519,7 @@ function RoundRecoveryBanner({
             }}
           >
             <RotateCcw size={13} aria-hidden="true" />
-            {command.isPending ? "Đang chuyển sang 1 người đánh giá…" : "Chuyển sang 1 người đánh giá"}
+            {command.isPending ? "Đang chuyển sang đánh giá cá nhân…" : "Sử dụng đánh giá cá nhân"}
           </Button>
         </div>
       )}
@@ -2142,41 +2142,43 @@ function PendingRescreenProposalCard({
       role="status"
       aria-label="Đề xuất đánh giá lại chờ phê duyệt"
       data-screening-section="rescreen-proposal"
-      className="rounded-lg border border-amber-500/35 bg-amber-500/[0.06] px-3 py-2.5 space-y-1.5 text-xs"
+      className="rounded-lg border border-amber-500/35 bg-amber-500/[0.06] p-3.5 space-y-2.5 text-xs"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-semibold text-foreground">
           <RotateCcw size={13} className="text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
           <span>Đề xuất đánh giá lại chờ chủ dự án phê duyệt</span>
         </div>
-        <span className="text-[11px] text-muted-foreground tabular-nums">
+        <span className="text-[11px] text-muted-foreground">
           {proposal.proposedByName} · {new Date(proposal.proposedAt).toLocaleString("vi-VN")}
         </span>
       </div>
 
-      <p className="text-foreground/90 leading-snug break-words">
-        <span className="mr-1.5 inline-flex items-center rounded border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+      <p className="text-foreground/90 leading-relaxed">{proposal.reason}</p>
+
+      <div className="flex flex-wrap gap-1.5">
+        <span className="inline-flex items-center rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground">
           {rescreenReasonLabels[proposal.reasonCategory] ?? "Lý do khác"}
         </span>
         {proposal.targetPhase && proposal.targetPhase !== round.phase && (
-          <span className="mr-1.5 inline-flex items-center rounded border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+          <span className="inline-flex items-center rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-foreground">
             Mở lại từ: {screeningStageLabel(proposal.targetPhase)}
           </span>
         )}
-        <span>{proposal.reason}</span>
-      </p>
-
-      {proposal.restrictionReasons.length > 0 && (
-        <p className="text-[11px] leading-snug text-amber-900/90 dark:text-amber-200/90">
-          <span className="font-medium">Cần duyệt vì:</span>{" "}
-          {proposal.restrictionReasons.map(code => RESCREEN_RESTRICTION_LABELS[code]).join(" · ")}
-        </p>
-      )}
+        {proposal.restrictionReasons.map(code => (
+          <span
+            key={code}
+            className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-900 dark:text-amber-200"
+          >
+            {RESCREEN_RESTRICTION_LABELS[code]}
+          </span>
+        ))}
+      </div>
 
       <ScreeningError error={command.error} />
 
       {(round.canReviewRescreenProposal ?? round.canManage) && !readOnly ? (
-        <div className="pt-1.5 space-y-2 border-t border-border/60">
+        <div className="pt-1 space-y-2 border-t border-border/60">
           <input
             type="text"
             maxLength={500}
@@ -2212,7 +2214,7 @@ function PendingRescreenProposalCard({
         </div>
       ) : (
         <p className="text-[11px] text-muted-foreground">
-          Kết quả hiện tại được giữ nguyên đến khi chủ dự án phê duyệt.
+          Đề xuất đã được gửi tới chủ dự án. Kết quả hiện tại vẫn được giữ nguyên cho đến khi chủ dự án phê duyệt.
         </p>
       )}
     </section>

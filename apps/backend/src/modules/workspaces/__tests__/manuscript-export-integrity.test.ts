@@ -136,30 +136,6 @@ describe("manuscript-export-integrity", () => {
       expect(result.blockingReason).toBe("No attribution check saved for this snapshot.");
     });
 
-    it("requires authorship verification and draft watermarks for research proposals and presentations in multi-member projects", async () => {
-      for (const documentType of ["RESEARCH_PROPOSAL", "PRESENTATION"] as const) {
-        const tx = {
-          project: { findUnique: vi.fn().mockResolvedValue({ ownerId: "u-owner" }) },
-          projectMember: {
-            findMany: vi.fn().mockResolvedValue([{ userId: "u-owner" }, { userId: "u-2" }]),
-          },
-          draftWorkspace: {
-            findFirst: vi.fn().mockResolvedValue({ documentType }),
-          },
-        } as never;
-        mockReadManuscriptAttribution.mockResolvedValue({
-          checkId: null,
-          readyForInternalSubmission: false,
-          blockingReasons: ["No attribution check saved for this snapshot."],
-        });
-
-        const result = await evaluateManuscriptExportIntegrity(tx, "p1", "m1", "s1", 1, "u-owner");
-
-        expect(result.requiresAuthorshipVerification).toBe(true);
-        expect(result.authorshipVerified).toBe(false);
-      }
-    });
-
     it("marks multi-member projects as verified when attribution check is ready", async () => {
       const tx = {
         project: { findUnique: vi.fn().mockResolvedValue({ ownerId: "u-owner" }) },

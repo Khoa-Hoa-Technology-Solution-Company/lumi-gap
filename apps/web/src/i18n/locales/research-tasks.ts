@@ -76,8 +76,6 @@ export const researchTasksVi: Record<string, string> = {
   "Total completed": "Tổng hoàn thành",
   "project tasks": "việc dự án",
   "my screening tasks": "nhiệm vụ sàng lọc của tôi",
-  "Task source": "Nguồn công việc",
-  "All sources": "Tất cả nguồn",
   "Loading linked artifact…": "Đang tải liên kết tài liệu…",
   "This task was deleted. Its history is retained.": "Công việc đã được xóa. Lịch sử vẫn được lưu giữ.",
   "Task created": "Đã tạo công việc",

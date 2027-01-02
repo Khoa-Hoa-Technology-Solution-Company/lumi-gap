@@ -169,24 +169,22 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
                 {isVi ? "Khả năng tiếp nhận hướng dẫn" : "Mentoring capacity"}
               </span>
               <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                {t("mentoringCapacity.summary", {
-                  active: pref.activeProjectCount ?? 0,
-                  limit: pref.maxActiveProjects ?? 10,
-                  remaining: pref.remainingSlots ?? Math.max(0, (pref.maxActiveProjects ?? 10) - (pref.activeProjectCount ?? 0)),
-                })}
+                {isVi
+                  ? `Đang hướng dẫn ${pref.activeProjectCount ?? 0} dự án trên LumiGap${pref.maxActiveProjects ? ` · Còn nhận thêm: ${pref.remainingSlots ?? 0}` : " · Chưa cung cấp giới hạn tiếp nhận"}. Giảm giới hạn không tự động loại các nhóm đang hướng dẫn.`
+                  : `Currently mentoring ${pref.activeProjectCount ?? 0} project(s) on LumiGap${pref.maxActiveProjects ? ` · Remaining capacity: ${pref.remainingSlots ?? 0}` : " · Capacity limit not set"}. Lowering your limit never removes existing teams.`}
               </span>
             </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1 text-xs font-medium text-foreground">
-              <span>{t("mentoringCapacity.limitLabel")}</span>
+              <span>{isVi ? "Giới hạn dự án trên LumiGap (để trống nếu chưa đặt)" : "LumiGap project limit (leave blank if unset)"}</span>
               <Input
                 type="number"
                 min={1}
-                max={10}
+                max={20}
                 className="h-8 text-sm"
-                placeholder={t("mentoringCapacity.limitPlaceholder")}
+                placeholder={isVi ? "Chưa cung cấp giới hạn tiếp nhận" : "Not specified"}
                 value={maxDraft ?? (pref.maxActiveProjects != null ? String(pref.maxActiveProjects) : "")}
                 onChange={e => setMaxDraft(e.target.value)}
               />
@@ -218,7 +216,7 @@ export function MentoringPreferencesPanel({ lecturer = true, plain = false }: { 
                 onClick={() => {
                   const rawMax = maxDraft !== null ? maxDraft.trim() : pref.maxActiveProjects != null ? String(pref.maxActiveProjects) : "";
                   const rawExt = externalDraft !== null ? externalDraft.trim() : pref.externalGroupCount != null ? String(pref.externalGroupCount) : "";
-                  const parsedMax = rawMax === "" ? null : Math.max(1, Math.min(10, Math.floor(Number(rawMax))));
+                  const parsedMax = rawMax === "" ? null : Math.max(1, Math.min(20, Math.floor(Number(rawMax))));
                   const parsedExt = rawExt === "" ? null : Math.max(0, Math.min(20, Math.floor(Number(rawExt))));
                   update.mutate({
                     maxActiveProjects: parsedMax !== null && Number.isNaN(parsedMax) ? null : parsedMax,

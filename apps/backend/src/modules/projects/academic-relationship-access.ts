@@ -34,19 +34,9 @@ export async function canAccessProjectAsMentor(projectId: string, actorId: strin
 export async function assertVerifiedLecturer(db: Db, userId: string) {
   return assertReviewerInTransaction(db, userId);
 }
-export const MAX_MENTOR_ACTIVE_PROJECTS = 10;
-export const DEFAULT_MENTOR_MAX_ACTIVE_PROJECTS = 10;
-export const CLOSED_MENTORED_PROJECT_STATUSES = ["COMPLETED", "ARCHIVED"] as const;
-
 export function readMaxActiveProjects(supportAvailability: unknown): number | null {
   const rawCap = (supportAvailability as { maxActiveProjects?: unknown } | null)?.maxActiveProjects;
-  return typeof rawCap === "number" && Number.isInteger(rawCap) && rawCap > 0
-    ? Math.min(rawCap, MAX_MENTOR_ACTIVE_PROJECTS)
-    : null;
-}
-
-export function effectiveMaxActiveProjects(supportAvailability: unknown): number {
-  return readMaxActiveProjects(supportAvailability) ?? DEFAULT_MENTOR_MAX_ACTIVE_PROJECTS;
+  return typeof rawCap === "number" && Number.isInteger(rawCap) && rawCap > 0 ? rawCap : null;
 }
 
 export async function countLiveActiveMentoredProjects(db: Db, mentorUserId: string, excludeProjectId?: string): Promise<number> {
@@ -56,13 +46,7 @@ export async function countLiveActiveMentoredProjects(db: Db, mentorUserId: stri
   });
   const distinctProjectIds = [...new Set(activeMentorRels.map(r => r.projectId).filter(pid => pid !== excludeProjectId))];
   if (!distinctProjectIds.length) return 0;
-  return db.project.count({
-    where: {
-      id: { in: distinctProjectIds },
-      deletedAt: null,
-      status: { notIn: [...CLOSED_MENTORED_PROJECT_STATUSES] },
-    },
-  });
+  return db.project.count({ where: { id: { in: distinctProjectIds }, deletedAt: null } });
 }
 
 export async function assertMentorHasCapacity(
@@ -73,7 +57,8 @@ export async function assertMentorHasCapacity(
   const supportAvailability = options.supportAvailability !== undefined
     ? options.supportAvailability
     : (await db.academicProfile.findUnique({ where: { userId: mentorUserId }, select: { supportAvailability: true } }))?.supportAvailability;
-  const maxActiveProjects = effectiveMaxActiveProjects(supportAvailability);
+  const maxActiveProjects = readMaxActiveProjects(supportAvailability);
+  if (maxActiveProjects === null) return;
   const activeCount = await countLiveActiveMentoredProjects(db, mentorUserId, options.excludeProjectId);
   if (activeCount >= maxActiveProjects) {
     throw AppError.conflict(

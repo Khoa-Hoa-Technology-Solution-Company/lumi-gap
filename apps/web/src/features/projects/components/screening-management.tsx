@@ -43,29 +43,6 @@ export function screeningWorkflow(settings: Pick<ScreeningSettings, "reviewMode"
     : settings.reviewMode;
 }
 
-const lines = (text: string) => text.split("\n").map(s => s.trim()).filter(Boolean);
-
-function snapshotFromSettings(s: ScreeningSettings) {
-  return JSON.stringify({
-    screeningMode: "SINGLE_STAGE",
-    reviewMode: s.reviewMode,
-    blindReview: s.reviewMode === "INDEPENDENT" ? true : s.blindReview,
-    resolutionPolicy: s.reviewMode === "INDEPENDENT" ? "CONSENSUS" : s.resolutionPolicy,
-    requiredReviewers: s.requiredReviewers,
-    consensusPolicy: s.consensusPolicy,
-    consensusWindowHours: s.consensusWindowHours ?? 48,
-    adjudicationReminderHours: s.adjudicationReminderHours ?? 72,
-    adjudicationReassignHours: s.adjudicationReassignHours ?? 168,
-    preferredAdjudicatorId: s.preferredAdjudicatorId ?? "",
-    adjudicationCoordinatorIds: s.adjudicationCoordinatorIds ?? [],
-    authorizedAdjudicatorIds: s.authorizedAdjudicatorIds ?? [],
-    allowConservativeFullText: s.allowConservativeFullText ?? false,
-    inclusionCriteria: lines(s.inclusionCriteria.join("\n")),
-    exclusionCriteria: lines(s.exclusionCriteria.join("\n")),
-    researchQuestions: lines(s.researchQuestions.join("\n")),
-  });
-}
-
 export function ScreeningSettingsForm({
   projectId,
   settings,
@@ -88,27 +65,23 @@ export function ScreeningSettingsForm({
   const [reviewMode, setReviewMode] = useState(settings.reviewMode), [blindReview, setBlindReview] = useState(settings.blindReview), [resolutionPolicy, setResolutionPolicy] = useState(settings.resolutionPolicy);
   const [authorized, setAuthorized] = useState(settings.authorizedAdjudicatorIds ?? []), [conservative, setConservative] = useState(settings.allowConservativeFullText ?? false);
   const [preferred, setPreferred] = useState(settings.preferredAdjudicatorId ?? ""), [coordinators, setCoordinators] = useState(settings.adjudicationCoordinatorIds ?? []), [hours, setHours] = useState(settings.consensusWindowHours ?? 48);
-  const [stages, setStages] = useState<ScreeningPhase[]>(["TITLE_ABSTRACT"]);
+  const [stages, setStages] = useState<ScreeningPhase[]>(settings.stages ?? ["TITLE_ABSTRACT"]);
+  const [screeningMode, setScreeningMode] = useState<"SINGLE_STAGE" | "TWO_STAGE">(settings.screeningMode ?? "SINGLE_STAGE");
   const [questions, setQuestions] = useState(settings.researchQuestions.join("\n")), [include, setInclude] = useState(settings.inclusionCriteria.join("\n")), [exclude, setExclude] = useState(settings.exclusionCriteria.join("\n"));
   const command = useScreeningCommand(projectId), [saved, setSaved] = useState(false), [replacedCount, setReplacedCount] = useState(0), [updatedCriteriaCount, setUpdatedCriteriaCount] = useState(0), [baseVersion, setBaseVersion] = useState(settings.version);
-  const [savedBaseline, setSavedBaseline] = useState(() => snapshotFromSettings(settings));
+  const lines = (text: string) => text.split("\n").map(s => s.trim()).filter(Boolean);
   const [reminderHours, setReminderHours] = useState(settings.adjudicationReminderHours ?? 72), [reassignHours, setReassignHours] = useState(settings.adjudicationReassignHours ?? 168);
-  const effectiveScreeningMode = "SINGLE_STAGE" as const;
-  const effectiveWorkflowKind = "TEAM_SCREENING" as const;
-  const effectiveStages: ScreeningPhase[] = [stages[0] ?? "TITLE_ABSTRACT"];
-  const effectiveBlindReview = reviewMode === "INDEPENDENT" ? true : blindReview;
-  const effectiveResolutionPolicy = reviewMode === "INDEPENDENT" ? "CONSENSUS" : resolutionPolicy;
-  const normalizedInclude = lines(include);
-  const normalizedExclude = lines(exclude);
-  const normalizedQuestions = lines(questions);
+  const effectiveScreeningMode: "SINGLE_STAGE" | "TWO_STAGE" = reviewMode === "SIMPLE" ? "SINGLE_STAGE" : screeningMode;
+  const effectiveWorkflowKind = effectiveScreeningMode === "TWO_STAGE" ? "SYSTEMATIC_REVIEW" as const : "TEAM_SCREENING" as const;
+  const effectiveStages: ScreeningPhase[] = effectiveScreeningMode === "TWO_STAGE" ? ["TITLE_ABSTRACT", "FULL_TEXT"] : [stages[0] ?? "TITLE_ABSTRACT"];
   const workflowChanged =
-    (settings.screeningMode ?? "SINGLE_STAGE") !== "SINGLE_STAGE" ||
+    effectiveScreeningMode !== (settings.screeningMode ?? "SINGLE_STAGE") ||
     reviewMode !== settings.reviewMode ||
     required !== settings.requiredReviewers;
   const criteriaChanged =
-    JSON.stringify(normalizedInclude) !== JSON.stringify(lines(settings.inclusionCriteria.join("\n"))) ||
-    JSON.stringify(normalizedExclude) !== JSON.stringify(lines(settings.exclusionCriteria.join("\n"))) ||
-    JSON.stringify(normalizedQuestions) !== JSON.stringify(lines(settings.researchQuestions.join("\n")));
+    include !== settings.inclusionCriteria.join("\n") ||
+    exclude !== settings.exclusionCriteria.join("\n") ||
+    questions !== settings.researchQuestions.join("\n");
   const canSyncUnsubmitted = (workflowChanged || criteriaChanged) && reviewMode !== "COLLABORATIVE";
   const payload = {
     workflowKind: effectiveWorkflowKind,
@@ -122,38 +95,19 @@ export function ScreeningSettingsForm({
     allowConservativeFullText: conservative,
     ...(reviewMode !== "COLLABORATIVE" ? { screeningMode: effectiveScreeningMode } : {}),
     reviewMode,
-    blindReview: effectiveBlindReview,
-    resolutionPolicy: effectiveResolutionPolicy,
+    blindReview: reviewMode === "INDEPENDENT" ? true : blindReview,
+    resolutionPolicy: reviewMode === "INDEPENDENT" ? "CONSENSUS" : resolutionPolicy,
     expectedVersion: baseVersion,
     requiredReviewers: required,
     consensusPolicy: policy,
     aiAssisted: settings.aiAssisted,
-    researchQuestions: normalizedQuestions,
-    inclusionCriteria: normalizedInclude,
-    exclusionCriteria: normalizedExclude,
+    researchQuestions: lines(questions),
+    inclusionCriteria: lines(include),
+    exclusionCriteria: lines(exclude),
     stages: effectiveStages,
     ...(canSyncUnsubmitted ? { applyToUnsubmittedRounds: true } : {}),
   };
-  const currentSnapshot = JSON.stringify({
-    screeningMode: effectiveScreeningMode,
-    reviewMode,
-    blindReview: effectiveBlindReview,
-    resolutionPolicy: effectiveResolutionPolicy,
-    requiredReviewers: required,
-    consensusPolicy: policy,
-    consensusWindowHours: hours,
-    adjudicationReminderHours: reminderHours,
-    adjudicationReassignHours: reassignHours,
-    preferredAdjudicatorId: preferred,
-    adjudicationCoordinatorIds: coordinators,
-    authorizedAdjudicatorIds: authorized,
-    allowConservativeFullText: conservative,
-    inclusionCriteria: normalizedInclude,
-    exclusionCriteria: normalizedExclude,
-    researchQuestions: normalizedQuestions,
-  });
-  const dirty = currentSnapshot !== savedBaseline;
-  const hasRemoteConflict = settings.version > baseVersion;
+  const dirty = effectiveScreeningMode !== (settings.screeningMode ?? "SINGLE_STAGE") || reminderHours !== (settings.adjudicationReminderHours ?? 72) || reassignHours !== (settings.adjudicationReassignHours ?? 168) || preferred !== (settings.preferredAdjudicatorId ?? "") || hours !== (settings.consensusWindowHours ?? 48) || JSON.stringify(coordinators) !== JSON.stringify(settings.adjudicationCoordinatorIds ?? []) || JSON.stringify(authorized) !== JSON.stringify(settings.authorizedAdjudicatorIds ?? []) || conservative !== (settings.allowConservativeFullText ?? false) || JSON.stringify(effectiveStages) !== JSON.stringify(settings.stages ?? ["TITLE_ABSTRACT"]) || reviewMode !== settings.reviewMode || blindReview !== settings.blindReview || resolutionPolicy !== settings.resolutionPolicy || required !== settings.requiredReviewers || policy !== settings.consensusPolicy || questions !== settings.researchQuestions.join("\n") || include !== settings.inclusionCriteria.join("\n") || exclude !== settings.exclusionCriteria.join("\n");
   useUnsavedWorkspace(dirty || command.isPending);
 
   const workflow = screeningWorkflow({ reviewMode, screeningMode: effectiveScreeningMode });
@@ -162,7 +116,11 @@ export function ScreeningSettingsForm({
     setReviewMode(mode);
     setRequired(mode === "INDEPENDENT" ? 2 : 1);
     setBlindReview(mode === "INDEPENDENT");
-    setStages(["TITLE_ABSTRACT"]);
+    setScreeningMode(option === "TWO_STAGE" ? "TWO_STAGE" : "SINGLE_STAGE");
+    if (option === "SIMPLE" || option === "TWO_STAGE" || effectiveScreeningMode === "TWO_STAGE") {
+      setStages(["TITLE_ABSTRACT"]);
+    }
+    if (option === "TWO_STAGE") setResolutionPolicy("CONSENSUS");
     if (mode === "COLLABORATIVE") setResolutionPolicy("ADJUDICATION");
   };
   const applyRecommendedMode = (target: "SIMPLE" | "INDEPENDENT") => {
@@ -170,33 +128,7 @@ export function ScreeningSettingsForm({
     setResolutionPolicy("CONSENSUS");
   };
 
-  return <form className="screening-form !mt-0 !gap-3.5" onSubmit={async e => {
-    e.preventDefault();
-    setSaved(false);
-    setReplacedCount(0);
-    setUpdatedCriteriaCount(0);
-    let version = baseVersion;
-    let replaced = 0;
-    let updatedCriteria = 0;
-    if (await command.run(payload, async clientKey => {
-      const result = await screeningApi.configure(projectId, { ...payload, clientKey }) as { version: number; replacedUnsubmittedCount?: number; updatedCriteriaCount?: number };
-      version = result.version;
-      replaced = result.replacedUnsubmittedCount ?? 0;
-      updatedCriteria = result.updatedCriteriaCount ?? 0;
-      return result;
-    })) {
-      setSaved(true);
-      setReplacedCount(replaced);
-      setUpdatedCriteriaCount(updatedCriteria);
-      setBaseVersion(version);
-      setBlindReview(effectiveBlindReview);
-      setResolutionPolicy(effectiveResolutionPolicy);
-      setInclude(normalizedInclude.join("\n"));
-      setExclude(normalizedExclude.join("\n"));
-      setQuestions(normalizedQuestions.join("\n"));
-      setSavedBaseline(currentSnapshot);
-    }
-  }}>
+  return <form className="screening-form !mt-0 !gap-3.5" onSubmit={async e => { e.preventDefault(); setSaved(false); setReplacedCount(0); setUpdatedCriteriaCount(0); let version = baseVersion; let replaced = 0; let updatedCriteria = 0; if (await command.run(payload, async clientKey => { const result = await screeningApi.configure(projectId, { ...payload, clientKey }) as { version: number; replacedUnsubmittedCount?: number; updatedCriteriaCount?: number }; version = result.version; replaced = result.replacedUnsubmittedCount ?? 0; updatedCriteria = result.updatedCriteriaCount ?? 0; return result; })) { setSaved(true); setReplacedCount(replaced); setUpdatedCriteriaCount(updatedCriteria); setBaseVersion(version); } }}>
     {!hideIntro && (
       <p className="text-xs text-muted-foreground">{t("Saved changes set the rules for new rounds. Rounds with submitted reviews keep their original rules and history.")}</p>
     )}
@@ -243,6 +175,7 @@ export function ScreeningSettingsForm({
               <option value="COLLABORATIVE">{t(screeningWorkflowLabels.COLLABORATIVE)}</option>
               <option value="SIMPLE">{t(screeningWorkflowLabels.SIMPLE)}</option>
               <option value="INDEPENDENT">{t(screeningWorkflowLabels.INDEPENDENT)}</option>
+              <option value="TWO_STAGE">{t(screeningWorkflowLabels.TWO_STAGE)}</option>
             </select>
           </label>
         )}
@@ -281,8 +214,25 @@ export function ScreeningSettingsForm({
           })}
         </div>
 
+        {reviewMode === "INDEPENDENT" && (
+          <label className="screening-check screening-check-row">
+            <input
+              type="checkbox"
+              name="fullTextStage"
+              checked={workflow === "TWO_STAGE"}
+              onChange={event => selectWorkflow(event.target.checked ? "TWO_STAGE" : "INDEPENDENT")}
+            />
+            <span>
+              {t("Add a second stage for full-text review")}
+              <small>{t("Review the title and abstract first. Papers that advance require full text and a new pair of reviews.")}</small>
+            </span>
+          </label>
+        )}
+
         <p id={workflowHintId} className="sr-only">
-          {t(workflow === "INDEPENDENT"
+          {t(workflow === "TWO_STAGE"
+            ? screeningWorkflowLabels.TWO_STAGE
+            : workflow === "INDEPENDENT"
               ? "Two people assess the paper separately in one stage. Each review stays hidden until both are submitted."
               : workflow === "SIMPLE"
                 ? "One person opens the paper and submits a review directly."
@@ -371,16 +321,16 @@ export function ScreeningSettingsForm({
         </label>
       </div>
     </fieldset>
-    {hasRemoteConflict && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs"><p role="status" className="flex-1">Cấu hình đã thay đổi. Bản nháp của bạn vẫn được giữ; tải cấu hình hiện tại trước khi lưu.</p><Button type="button" size="sm" variant="outline" disabled={command.isPending} onClick={async () => { if (!(await canLeaveWorkspace())) return; setPreferred(settings.preferredAdjudicatorId ?? ""); setCoordinators(settings.adjudicationCoordinatorIds ?? []); setHours(settings.consensusWindowHours ?? 48); setReminderHours(settings.adjudicationReminderHours ?? 72); setReassignHours(settings.adjudicationReassignHours ?? 168); setAuthorized(settings.authorizedAdjudicatorIds ?? []); setConservative(settings.allowConservativeFullText ?? false); setStages(["TITLE_ABSTRACT"]); setReviewMode(settings.reviewMode); setBlindReview(settings.blindReview); setResolutionPolicy(settings.resolutionPolicy); setRequired(settings.requiredReviewers); setPolicy(settings.consensusPolicy); setQuestions(settings.researchQuestions.join("\n")); setInclude(settings.inclusionCriteria.join("\n")); setExclude(settings.exclusionCriteria.join("\n")); setBaseVersion(settings.version); setSavedBaseline(snapshotFromSettings(settings)); }}>Tải cấu hình hiện tại</Button></div>}
+    {settings.version !== baseVersion && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs"><p role="status" className="flex-1">Cấu hình đã thay đổi. Bản nháp của bạn vẫn được giữ; tải cấu hình hiện tại trước khi lưu.</p><Button type="button" size="sm" variant="outline" disabled={command.isPending} onClick={async () => { if (!(await canLeaveWorkspace())) return; setPreferred(settings.preferredAdjudicatorId ?? ""); setCoordinators(settings.adjudicationCoordinatorIds ?? []); setHours(settings.consensusWindowHours ?? 48); setReminderHours(settings.adjudicationReminderHours ?? 72); setReassignHours(settings.adjudicationReassignHours ?? 168); setAuthorized(settings.authorizedAdjudicatorIds ?? []); setConservative(settings.allowConservativeFullText ?? false); setScreeningMode(settings.screeningMode ?? "SINGLE_STAGE"); setStages(settings.stages ?? ["TITLE_ABSTRACT"]); setReviewMode(settings.reviewMode); setBlindReview(settings.blindReview); setResolutionPolicy(settings.resolutionPolicy); setRequired(settings.requiredReviewers); setPolicy(settings.consensusPolicy); setQuestions(settings.researchQuestions.join("\n")); setInclude(settings.inclusionCriteria.join("\n")); setExclude(settings.exclusionCriteria.join("\n")); setBaseVersion(settings.version); }}>Tải cấu hình hiện tại</Button></div>}
     <ScreeningError error={command.error} />
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      <Button disabled={command.isPending || hasRemoteConflict || (!dirty && settings.version > 0)}>Lưu cấu hình cho vòng mới</Button>
+      <Button disabled={command.isPending || settings.version !== baseVersion || (!dirty && settings.version > 0)}>Lưu cấu hình cho vòng mới</Button>
       {onReturnToPaper && (
         <Button type="button" variant="outline" onClick={onReturnToPaper}>
           ← Quay lại bài đang đọc
         </Button>
       )}
-      {!dirty && settings.version > 0 && !saved && !hasRemoteConflict && (
+      {!dirty && settings.version > 0 && !saved && settings.version === baseVersion && (
         <span className="text-xs text-muted-foreground">Chưa có thay đổi mới để lưu.</span>
       )}
     </div>

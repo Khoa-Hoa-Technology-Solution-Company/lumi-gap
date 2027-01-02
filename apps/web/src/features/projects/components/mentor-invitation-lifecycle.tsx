@@ -664,7 +664,6 @@ export function AcceptInvitationDialog({
   open,
   onOpenChange,
   onConflict,
-  onReturnToScope,
   needConfirmations = [],
   totalScopeTopics = 0,
   onAccepted,
@@ -673,7 +672,6 @@ export function AcceptInvitationDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConflict: () => void;
-  onReturnToScope?: () => void;
   needConfirmations?: NeedScopeConfirmation[];
   totalScopeTopics?: number;
   onAccepted?: (updated: MentorshipRequest) => void;
@@ -698,15 +696,6 @@ export function AcceptInvitationDialog({
   const outsideScopeCount = needConfirmations.filter(c => c.response === "OUTSIDE_SCOPE").length;
   const answeredCount = needConfirmations.length;
   const unansweredCount = Math.max(0, totalScopeTopics - answeredCount);
-  const requiresScopeSelection = !isLecturerProposal && totalScopeTopics > 0;
-  const missingScopeSelection = requiresScopeSelection && unansweredCount > 0;
-  const allOutsideScope =
-    requiresScopeSelection &&
-    unansweredCount === 0 &&
-    canSupportCount === 0 &&
-    needsDiscussionCount === 0 &&
-    outsideScopeCount > 0;
-  const acceptBlocked = missingScopeSelection || allOutsideScope;
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -751,7 +740,7 @@ export function AcceptInvitationDialog({
   });
 
   const handleConfirm = () => {
-    if (lock.current || mutation.isPending || acceptBlocked) return;
+    if (lock.current || mutation.isPending) return;
     lock.current = true;
     mutation.mutate();
   };
@@ -793,27 +782,17 @@ export function AcceptInvitationDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {requiresScopeSelection ? (
-          missingScopeSelection ? (
+        {!isLecturerProposal && totalScopeTopics > 0 ? (
+          answeredCount === 0 ? (
             <div
-              role="alert"
+              role="note"
               className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:text-amber-200"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
               <p>
-                {answeredCount === 0
-                  ? t("supervisor.scopeNoneSelected", { total: totalScopeTopics })
-                  : t("supervisor.scopeIncomplete", { answered: answeredCount, total: totalScopeTopics, remaining: unansweredCount })}
-              </p>
-            </div>
-          ) : allOutsideScope ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:text-amber-200"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-              <p>
-                {t("supervisor.scopeAllOutside", { total: totalScopeTopics })}
+                {isVi
+                  ? `Bạn chưa chọn mục phạm vi hỗ trợ nào (${totalScopeTopics} mục sẽ ở trạng thái chưa chốt để trao đổi sau). Nếu muốn xác nhận phạm vi ngay, hãy bấm Quay lại.`
+                  : `No support scope items selected yet (${totalScopeTopics} items will remain open for discussion). Click Cancel to select them first.`}
               </p>
             </div>
           ) : (
@@ -842,76 +821,68 @@ export function AcceptInvitationDialog({
                     {isVi ? `Ngoài phạm vi: ${outsideScopeCount}` : `Outside scope: ${outsideScopeCount}`}
                   </span>
                 ) : null}
+                {unansweredCount > 0 ? (
+                  <span className="inline-flex items-center rounded-md bg-muted/70 px-2 py-0.5 text-[11px] text-muted-foreground">
+                    {isVi ? `Chưa chọn: ${unansweredCount}` : `Unanswered: ${unansweredCount}`}
+                  </span>
+                ) : null}
               </div>
             </div>
           )
         ) : null}
 
-        {!acceptBlocked ? (
-          <div className="space-y-2 pt-1">
-            <label
-              htmlFor="accept-invitation-note"
-              className="block text-xs font-medium text-foreground"
-            >
-              {isLecturerProposal
+        <div className="space-y-2 pt-1">
+          <label
+            htmlFor="accept-invitation-note"
+            className="block text-xs font-medium text-foreground"
+          >
+            {isLecturerProposal
+              ? isVi
+                ? "Lời nhắn cho giảng viên (không bắt buộc)"
+                : "Note for the lecturer (optional)"
+              : isVi
+                ? "Lời nhắn chào nhóm (không bắt buộc)"
+                : "Welcome note for the team (optional)"}
+          </label>
+          <textarea
+            id="accept-invitation-note"
+            rows={2}
+            maxLength={1000}
+            disabled={mutation.isPending}
+            value={note}
+            onChange={e => setNote(e.target.value)}
+            placeholder={
+              isLecturerProposal
                 ? isVi
-                  ? "Lời nhắn cho giảng viên (không bắt buộc)"
-                  : "Note for the lecturer (optional)"
+                  ? "Ví dụ: Cảm ơn thầy/cô đã đồng hành cùng nhóm..."
+                  : "Optional note (e.g., thank you for mentoring our team)..."
                 : isVi
-                  ? "Lời nhắn chào nhóm (không bắt buộc)"
-                  : "Welcome note for the team (optional)"}
-            </label>
-            <textarea
-              id="accept-invitation-note"
-              rows={2}
-              maxLength={1000}
-              disabled={mutation.isPending}
-              value={note}
-              onChange={e => setNote(e.target.value)}
-              placeholder={
-                isLecturerProposal
-                  ? isVi
-                    ? "Ví dụ: Cảm ơn thầy/cô đã đồng hành cùng nhóm..."
-                    : "Optional note (e.g., thank you for mentoring our team)..."
-                  : isVi
-                    ? "Ví dụ: Nhóm gửi trước đề cương chi tiết trong kênh trao đổi nhé..."
-                    : "Optional note (e.g., please share your outline in our mentoring chat)..."
-              }
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-5 placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            {mutation.isError ? (
-              <p role="alert" className="text-xs text-destructive">
-                {t(mentorshipError(mutation.error))}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
+                  ? "Ví dụ: Nhóm gửi trước đề cương chi tiết trong kênh trao đổi nhé..."
+                  : "Optional note (e.g., please share your outline in our mentoring chat)..."
+            }
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-5 placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          {mutation.isError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {t(mentorshipError(mutation.error))}
+            </p>
+          ) : null}
+        </div>
 
         <div className="flex flex-wrap justify-end gap-2 pt-2">
           <Button
             type="button"
-            variant={acceptBlocked ? "default" : "outline"}
+            variant="outline"
             size="sm"
             disabled={mutation.isPending}
-            onClick={() => {
-              if (acceptBlocked && onReturnToScope) {
-                onReturnToScope();
-              } else {
-                onOpenChange(false);
-              }
-            }}
+            onClick={() => onOpenChange(false)}
           >
-            {acceptBlocked
-              ? t("supervisor.scopeGoBack")
-              : isVi
-                ? "Quay lại"
-                : "Cancel"}
+            {isVi ? "Quay lại" : "Cancel"}
           </Button>
           <Button
             type="button"
             size="sm"
-            variant={acceptBlocked ? "outline" : "default"}
-            disabled={mutation.isPending || acceptBlocked}
+            disabled={mutation.isPending}
             onClick={handleConfirm}
           >
             {mutation.isPending ? (
