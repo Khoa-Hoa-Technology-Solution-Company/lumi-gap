@@ -14,6 +14,17 @@ import { ReadingPaperModal } from "../components/reading-paper-modal";
 import type { ScreeningBoard, ScreeningRoundView } from "@trend/shared-types";
 const mocks = vi.hoisted(() => ({ resumeFullText: vi.fn(), begin: vi.fn(), advanceConservatively: vi.fn(), requestAdjudication: vi.fn(), board: vi.fn(), rounds: vi.fn(), detail: vi.fn(), history: vi.fn(), ai: vi.fn(), action: vi.fn(), start: vi.fn(), assign: vi.fn(), configure: vi.fn(), analytics: vi.fn(), requestAi: vi.fn(), proposal: vi.fn(), confirm: vi.fn(), workspaceSummary: vi.fn(), claim: vi.fn(), release: vi.fn(), extend: vi.fn(), claimNext: vi.fn(), updateDiscoveryGoal: vi.fn() }));
 vi.mock("../api/screening.api", () => ({ screeningApi: mocks }));
+vi.mock("../api/mentor-access.api", () => ({
+  mentorAccessApi: {
+    paperShares: async () => ({ items: [], page: 1, pageSize: 20, total: 0, hasNext: false }),
+    workspace: async () => ({ policies: [], total: 0, page: 1, pageSize: 20, hasNext: false, canManage: false, readOnly: false, viewerId: "actor", projectId: "p", title: "" }),
+  },
+}));
+vi.mock("../api/contributions.api", () => ({
+  contributionsApi: {
+    research: async () => ({ items: [], page: 1, pageSize: 5, total: 0, hasNext: false }),
+  },
+}));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 vi.mock("@/i18n", async () => {
