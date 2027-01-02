@@ -96,6 +96,8 @@ describe("project lifecycle service", () => {
         }),
       },
       projectInvitation: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      mentorshipRequest: { updateMany: vi.fn(async () => ({ count: 0 })) },
+      mentorRelationship: { findMany: vi.fn(async () => []), count: vi.fn(async () => 0) },
       researchEvidenceEvent: { findFirst: vi.fn(async () => null) },
       researchIntegrityCase: { findMany: vi.fn(async () => []) },
       manuscriptAttributionCheck: { count: vi.fn(async () => 0) },
@@ -268,10 +270,14 @@ describe("project lifecycle service", () => {
   });
 
   it("archives and restores archived projects back to their prior status", async () => {
-    const { getState } = buildDb(makeProjectRow({ status: "ACTIVE" }));
+    const { tx, getState } = buildDb(makeProjectRow({ status: "ACTIVE" }));
     const archived = await projectService.archiveProject(PROJECT_ID, OWNER_ID);
     expect(archived.status).toBe("ARCHIVED");
     expect(getState().archivedAt).toBeInstanceOf(Date);
+    expect(tx.mentorshipRequest.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { projectId: PROJECT_ID, status: "PENDING" },
+      data: expect.objectContaining({ status: "CANCELED_BY_PROJECT" }),
+    }));
 
     const restored = await projectService.restoreProject(PROJECT_ID, OWNER_ID);
     expect(restored.status).toBe("ACTIVE");
