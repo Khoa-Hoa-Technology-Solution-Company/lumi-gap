@@ -81,8 +81,9 @@ export function WorkspacePager({ data, page, onPage }: { data?: Pick<WorkspacePa
   if (!data || page === 1 && !data.hasNext) return null;
   return <nav className="coord-pagination" aria-label={t("Pagination")}><Button size="sm" variant="ghost" disabled={page === 1} onClick={() => onPage(page - 1)} aria-label={t("Previous page")}><ChevronLeft size={16} /></Button><span>{t("Page {{page}}", { page })}</span><Button size="sm" variant="ghost" disabled={!data.hasNext} onClick={() => onPage(page + 1)} aria-label={t("Next page")}><ChevronRight size={16} /></Button></nav>;
 }
-export function WorkspacePeoplePicker({ projectId, value, onChange, multiple = false, hideLabel = false }: { projectId: string; value: string[]; onChange: (ids: string[]) => void; multiple?: boolean; hideLabel?: boolean }) {
+export function WorkspacePeoplePicker({ projectId, value, onChange, multiple = false, hideLabel = false, label, emptyLabel }: { projectId: string; value: string[]; onChange: (ids: string[]) => void; multiple?: boolean; hideLabel?: boolean; label?: string; emptyLabel?: string }) {
   const { t, language } = useI18n();
+  const pickerLabel = label ?? t(multiple ? "Notify team members" : "Assignee");
   const isVi = language === "vi";
   const id = useId();
   const [q, setQ] = useState("");
@@ -99,7 +100,7 @@ export function WorkspacePeoplePicker({ projectId, value, onChange, multiple = f
     <div className="coord-people-picker space-y-2">
       {!hideLabel && (
         <label htmlFor={id} className="block text-xs font-medium text-foreground">
-          {t(multiple ? "Notify team members" : "Assignee")}
+          {pickerLabel}
         </label>
       )}
       <input
@@ -114,7 +115,7 @@ export function WorkspacePeoplePicker({ projectId, value, onChange, multiple = f
       />
       <div
         role="listbox"
-        aria-label={t(multiple ? "Notify team members" : "Assignee")}
+        aria-label={pickerLabel}
         aria-multiselectable={multiple || undefined}
         className="max-h-48 overflow-y-auto rounded-md border border-border bg-background divide-y divide-border/70"
       >
@@ -128,7 +129,7 @@ export function WorkspacePeoplePicker({ projectId, value, onChange, multiple = f
               !value[0] ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
             }`}
           >
-            <span>{t("Unassigned")}</span>
+            <span>{emptyLabel ?? t("Unassigned")}</span>
             {!value[0] && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
           </button>
         )}

@@ -489,7 +489,7 @@ export function MentorSharedResourceInbox({ projectId: scopeProjectId, hideHeadi
             </select>
 
             {filtered ? (
-              <Button type="button" variant="ghost" size="sm" className="h-10 gap-1.5 px-3 text-xs text-muted-foreground hover:text-foreground" onClick={clear}>
+              <Button type="button" variant="ghost" size="sm" className="h-9 gap-1.5 px-3 text-xs text-muted-foreground hover:text-foreground" onClick={clear}>
                 <RotateCcw size={13} aria-hidden="true" />
                 <span>{t("mentorWorkspace.clearFilters")}</span>
               </Button>

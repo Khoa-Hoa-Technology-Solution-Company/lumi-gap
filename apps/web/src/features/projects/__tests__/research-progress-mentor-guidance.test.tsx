@@ -50,6 +50,8 @@ vi.mock("../components/workspace-common", () => ({
 import { MentorAccessWorkspace } from "../components/mentor-access-workspace";
 import { MentorResearchGuidance } from "../components/mentor-research-guidance";
 import { ResearchProgressUpdateDialog } from "../components/research-progress-update-dialog";
+import { ProjectSectionNav } from "../components/project-section-nav";
+import { useProjectMentorChatUnread } from "../hooks/use-project-team-chat-unread";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -791,9 +793,9 @@ describe("Research Progress Report Composer & Mentor Feedback", () => {
       );
     await render("mentor-a");
     const button = await vi.waitFor(() => {
-      const btn = [...host.querySelectorAll("button")].find(item => item.textContent === "Request supplement");
+      const btn = [...document.querySelectorAll('[role="dialog"] button')].find(item => item.textContent === "Request supplement");
       expect(btn).toBeTruthy();
-      return btn!;
+      return btn as HTMLButtonElement;
     });
     await act(async () => button.click());
     const form = document.querySelector('[role="dialog"] form')!;
@@ -806,11 +808,77 @@ describe("Research Progress Report Composer & Mentor Feedback", () => {
       note: "Include confidence intervals.",
     }));
     await render("student-1");
-    await vi.waitFor(() => expect(host.textContent).toContain("Submit an updated result"));
-    expect(host.textContent).toContain("Include confidence intervals.");
-    expect(host.textContent).not.toContain("Confirm result");
-    expect(host.textContent).not.toContain("Related Replies");
-    expect(host.textContent).not.toContain("Trao đổi liên quan");
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Submit an updated result"));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Include confidence intervals.");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Confirm result");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Related Replies");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Trao đổi liên quan");
+  });
+
+  it("opens task detail as a popup dialog while keeping the proposals list visible behind it and closes cleanly", async () => {
+    const createdAt = "2026-12-01T08:00:00.000Z";
+    const pendingProposal: MentorFeedback = {
+      id: "prop-popup",
+      authorId: "mentor-a",
+      authorName: "Dr. Research Mentor",
+      mentor: true,
+      kind: "MESSAGE",
+      body: "Tìm kiếm 100 bài báo liên quan đến GPT",
+      shareId: null,
+      replyToId: null,
+      status: "PENDING",
+      creditRoles: [],
+      version: 1,
+      handledById: null,
+      handledAt: null,
+      response: "",
+      createdAt,
+      guidance: {
+        type: "SUGGESTION",
+        title: "Tìm kiếm 100 bài báo",
+        responseRequested: true,
+        taskProposal: {
+          title: "Tìm kiếm 100 bài báo",
+          expectedOutcome: "Liên quan đến chủ đề GPT",
+        },
+      },
+      relatedTasks: [],
+      resultReports: [],
+    };
+    api.feedback.mockResolvedValue({ items: [pendingProposal], total: 1, page: 1, pageSize: 20, hasNext: false });
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter
+            initialEntries={["/mentor-workspace?view=project&projectId=proj-1&tab=chat&channel=mentors&guidance=1&guidanceSection=proposals"]}
+            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+          >
+            <MentorResearchGuidance projectId="proj-1" entry={entryA} actorId="mentor-a" section="proposals" />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+
+    const rowBtn = await vi.waitFor(() => {
+      const btn = host.querySelector<HTMLButtonElement>("ol.research-guidance-topics > li > button");
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    await act(async () => rowBtn.click());
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Tìm kiếm 100 bài báo"));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Liên quan đến chủ đề GPT");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Withdraw proposal");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Thu hồi đề xuất");
+    // The proposals list stays rendered behind the popup dialog
+    expect(host.querySelector("ol.research-guidance-topics")).not.toBeNull();
+
+    const closeBtn = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent === "Close")!;
+    await act(async () => closeBtn.click());
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+    expect(host.querySelector("ol.research-guidance-topics")).not.toBeNull();
   });
 
   it("keeps mentor-proposed task title/description read-only in AcceptMentorProposalDialog and removes Related Replies on proposals", async () => {
@@ -852,20 +920,20 @@ describe("Research Progress Report Composer & Mentor Feedback", () => {
             initialEntries={["/projects/proj-1?tab=chat&guidanceSection=proposals&feedback=prop-pending"]}
             future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
-            <MentorResearchGuidance projectId="proj-1" entry={entryA} actorId="student-1" section="proposals" />
+            <MentorResearchGuidance projectId="proj-1" entry={entryA} actorId="student-1" section="proposals" canManage />
           </MemoryRouter>
         </QueryClientProvider>,
       );
     });
 
-    await vi.waitFor(() => expect(host.textContent).toContain("Tìm 20 bài báo"));
-    expect(host.textContent).not.toContain("Related Replies");
-    expect(host.textContent).not.toContain("Trao đổi liên quan");
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Tìm 20 bài báo"));
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Related Replies");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Trao đổi liên quan");
     expect(host.querySelector(".research-guidance-action-col")).toBeNull();
-    expect(host.textContent).not.toContain("Decline proposal");
-    expect(host.textContent).not.toContain("Không tiếp nhận");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Decline proposal");
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Không tiếp nhận");
 
-    const acceptBtn = [...host.querySelectorAll("button")].find(b => b.textContent === mentorWorkspaceEn["mentorGuidance.acceptAndAssign"])!;
+    const acceptBtn = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent === mentorWorkspaceEn["mentorGuidance.acceptTeamWork"])!;
     expect(acceptBtn).toBeTruthy();
     await act(async () => acceptBtn.click());
 
@@ -892,5 +960,164 @@ describe("Research Progress Report Composer & Mentor Feedback", () => {
         priority: "MEDIUM",
       }),
     );
+  });
+
+  it("shows tasks from all active mentors by default in guidance mode and opens the owning mentor's task popup", async () => {
+    const taskA: MentorFeedback = {
+      id: "prop-mentor-a",
+      authorId: "mentor-a",
+      authorName: "Dr. Research Mentor",
+      mentor: true,
+      kind: "MESSAGE",
+      body: "Task from Mentor A",
+      shareId: null,
+      replyToId: null,
+      status: "PENDING",
+      creditRoles: [],
+      version: 1,
+      handledById: null,
+      handledAt: null,
+      response: "",
+      createdAt: "2026-12-01T08:00:00.000Z",
+      guidance: {
+        type: "SUGGESTION",
+        title: "Literature matrix from Mentor A",
+        responseRequested: true,
+        taskProposal: { title: "Literature matrix from Mentor A", expectedOutcome: "Summarize 10 baselines" },
+      },
+      relatedTasks: [],
+      resultReports: [],
+    };
+    const taskB: MentorFeedback = {
+      ...taskA,
+      id: "prop-mentor-b",
+      authorId: "mentor-b",
+      authorName: "Prof. Second Mentor",
+      body: "Task from Mentor B",
+      createdAt: "2026-12-02T09:00:00.000Z",
+      guidance: {
+        type: "SUGGESTION",
+        title: "Ablation check from Mentor B",
+        responseRequested: true,
+        taskProposal: { title: "Ablation check from Mentor B", expectedOutcome: "Run 3 seeds" },
+      },
+    };
+    api.workspace.mockResolvedValue({
+      viewerId: "student-1",
+      projectId: "proj-1",
+      title: "LumiGap Study",
+      canManage: true,
+      readOnly: false,
+      page: 1,
+      pageSize: 20,
+      total: 2,
+      hasNext: false,
+      policies: [entryA, entryB],
+    });
+    api.feedback.mockImplementation(async (_projectId: string, accessId: string, _page: number, _shareId?: string, opts?: { section?: string; threadId?: string }) => {
+      if (opts?.threadId === "prop-mentor-b") {
+        return { items: [taskB], total: 1, page: 1, pageSize: 20, hasNext: false };
+      }
+      if (opts?.section === "proposals") {
+        const items = accessId === "access-a" ? [taskA] : accessId === "access-b" ? [taskB] : [];
+        return { items, total: items.length, page: 1, pageSize: 20, hasNext: false };
+      }
+      return { items: [], total: 0, page: 1, pageSize: 20, hasNext: false };
+    });
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter
+            initialEntries={["/projects/proj-1?tab=support&view=mentors&guidanceSection=proposals&guidance=1"]}
+            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+          >
+            <MentorAccessWorkspace projectId="proj-1" mode="guidance" embedded hideMentorHeader />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("Literature matrix from Mentor A");
+      expect(host.textContent).toContain("Ablation check from Mentor B");
+    });
+    // Combined attention badge on Tasks tab shows 2 (1 from each mentor)
+    expect(host.querySelector('.mentor-guidance-tab-badge[data-tone="action"]')?.textContent).toBe("2");
+    // Mentor filter defaults to All mentors (2)
+    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Chọn cố vấn để quản lý quyền"]')!;
+    expect(select.value).toBe("");
+    expect(select.options[0]?.textContent).toContain("All mentors (2)");
+
+    // Clicking Mentor B's task opens its popup using access-b while keeping both mentors' tasks rendered behind
+    const mentorBButton = [...host.querySelectorAll<HTMLButtonElement>("ol.research-guidance-topics > li > button")].find(
+      b => b.textContent?.includes("Ablation check from Mentor B"),
+    )!;
+    await act(async () => mentorBButton.click());
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Run 3 seeds"));
+    expect(api.feedback).toHaveBeenCalledWith("proj-1", "access-b", 1, undefined, { threadId: "prop-mentor-b" });
+    expect(host.textContent).toContain("Literature matrix from Mentor A");
+  });
+
+  it("renders sidebar support count in subtle <small> style and clears it after viewing until a new mentor task arrives", async () => {
+    window.localStorage.clear();
+    let currentSig = "prop-1:PENDING:1:";
+    let currentCount = 1;
+    api.workspace.mockImplementation(async () => ({
+      viewerId: "student-1",
+      projectId: "proj-1",
+      title: "LumiGap Study",
+      canManage: true,
+      readOnly: false,
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      hasNext: false,
+      policies: [{ ...entryA, pendingWorkCount: currentCount, pendingWorkSignature: currentSig }],
+    }));
+
+    let markSeenFn: (() => void) | undefined;
+    function SidebarProbe() {
+      const mentor = useProjectMentorChatUnread("proj-1", true);
+      markSeenFn = mentor.markPendingWorkSeen;
+      return (
+        <ProjectSectionNav
+          activeTab="overview"
+          onChange={vi.fn()}
+          paperCount={5}
+          memberCount={2}
+          chatUnreadCount={0}
+          supportAttentionCount={mentor.pendingWorkCount}
+        />
+      );
+    }
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <SidebarProbe />
+        </QueryClientProvider>,
+      );
+    });
+
+    const badge = await vi.waitFor(() => {
+      const el = host.querySelector('[data-testid="project-nav-support-attention"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(badge.tagName).toBe("SMALL");
+    expect(badge.textContent).toBe("1");
+
+    // Once viewed, the badge clears immediately
+    await act(async () => { markSeenFn?.(); });
+    expect(host.querySelector('[data-testid="project-nav-support-attention"]')).toBeNull();
+
+    // When a new mentor task arrives (signature changes), the badge reappears
+    currentCount = 2;
+    currentSig = "prop-1:PENDING:1:,prop-2:PENDING:1:";
+    await act(async () => { await client.invalidateQueries({ queryKey: ["mentor-access"] }); });
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-testid="project-nav-support-attention"]')?.textContent).toBe("2");
+    });
   });
 });

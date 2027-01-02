@@ -14,7 +14,7 @@ export const mentorChatInboxSchema = z.object({
   unread: z.literal("true").optional(),
   projectId: databaseIdSchema.optional(),
   accessId: z.string().uuid().optional(),
-}).strict().refine(query => Boolean(query.projectId) === Boolean(query.accessId), "Specify both conversation identifiers");
+}).strict().refine(query => !query.accessId || Boolean(query.projectId), "Specify projectId when accessId is provided");
 export const mentorChatReadSchema = z.object({ messageId: z.string().uuid() }).strict();
 export const mentorResourceInboxSchema = z.object({
   page: z.coerce.number().int().min(1).max(10000).default(1),
@@ -113,7 +113,7 @@ export const acceptTaskProposalSchema = z.object({
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).default("MEDIUM"),
   milestoneId: z.string().uuid().nullable().optional(),
   existingTaskId: z.string().uuid().optional(),
-  response: z.string().trim().min(3).max(2000),
+  response: z.string().trim().max(2000).default(""),
 }).strict().superRefine((v, ctx) => {
   if (v.mode === "CREATE" && (!v.title || !v.title.trim())) ctx.addIssue({ code: "custom", message: "Task title is required." });
   if (v.mode === "LINK" && !v.existingTaskId) ctx.addIssue({ code: "custom", message: "Existing task ID is required." });

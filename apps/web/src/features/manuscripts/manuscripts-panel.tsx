@@ -602,17 +602,15 @@ export function ManuscriptsPanel({
                 <div className="writing-doc-actions">
                   {!readOnly ? (
                     <>
-                      {row.documentType !== "PRESENTATION" && row.documentType !== "RESEARCH_PROPOSAL" ? (
-                        <Link
-                          className="writing-integrity-link"
-                          to={`/projects/${projectId}/manuscripts/${row.id}/integrity${row.attributionLockSnapshotId ? `?snapshot=${row.attributionLockSnapshotId}` : ""}`}
-                          title={t("Pre-submission review")}
-                          aria-label={`${t("Pre-submission review")} — ${row.title}`}
-                        >
-                          <ShieldCheck size={14} aria-hidden="true" />
-                          <span>{t("Pre-submission review")}</span>
-                        </Link>
-                      ) : null}
+                      <Link
+                        className="writing-integrity-link"
+                        to={`/projects/${projectId}/manuscripts/${row.id}/integrity${row.attributionLockSnapshotId ? `?snapshot=${row.attributionLockSnapshotId}` : ""}`}
+                        title={t("Pre-submission review")}
+                        aria-label={`${t("Pre-submission review")} — ${row.title}`}
+                      >
+                        <ShieldCheck size={14} aria-hidden="true" />
+                        <span>{t("Pre-submission review")}</span>
+                      </Link>
                       <Button
                         type="button"
                         variant="ghost"
@@ -655,7 +653,7 @@ export function ManuscriptsPanel({
                         onChanged={() => refreshManuscriptQueries(row.id)}
                       />
                     </>
-                  ) : row.documentType !== "PRESENTATION" && row.documentType !== "RESEARCH_PROPOSAL" ? (
+                  ) : (
                     <Link
                       className="writing-integrity-link"
                       to={`/projects/${projectId}/manuscripts/${row.id}/integrity${row.attributionLockSnapshotId ? `?snapshot=${row.attributionLockSnapshotId}` : ""}`}
@@ -665,7 +663,7 @@ export function ManuscriptsPanel({
                       <ShieldCheck size={14} aria-hidden="true" />
                       <span>{t("Pre-submission review")}</span>
                     </Link>
-                  ) : null}
+                  )}
                   <Button asChild size="sm" variant="outline" className="writing-open-doc-btn">
                     <Link to={`/projects/${projectId}/manuscripts/${row.id}`}>
                       {isEditable ? t("Open") : t("View")}

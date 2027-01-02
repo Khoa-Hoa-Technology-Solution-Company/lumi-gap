@@ -437,10 +437,9 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
     expect(accepted.status).toBe("ACCEPTED");
     // Retry with same clientKey returns exact same taskId without duplicate!
     expect(await access.acceptTaskProposal(f.projectId, f.owner, f.accessA, proposal.id, acceptInput)).toEqual(accepted);
-    // Concurrent/second accept with different clientKey fails with 409 Conflict!
     await expect(
       access.acceptTaskProposal(f.projectId, f.member, f.accessA, proposal.id, { ...acceptInput, clientKey: randomUUID() }),
-    ).rejects.toMatchObject({ statusCode: 409 });
+    ).rejects.toMatchObject({ statusCode: 403 });
     expect(await db.projectTask.count({ where: { projectId: f.projectId, targetId: proposal.id } })).toBe(1);
 
     // Never auto-created any private share or CRediT contribution on accept!
@@ -571,7 +570,7 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
     expect(teamTaskAfterRevoke.task.mentorOrigin?.mentorAccessEffective).toBe(false);
   });
 
-  it("filters guidance before pagination, blocks team decline, and supports mentor withdrawal and concurrent task acceptance", async () => {
+  it("keeps shared work on the team board and handles concurrent acceptance by the owner", async () => {
     const f = await createFixture();
     const post = (actor: string, guidance?: object) =>
       access.comment(f.projectId, actor, f.accessA, mentorFeedbackSchema.parse({ kind: "MESSAGE", body: "Compare baseline evidence", clientKey: randomUUID(), ...(guidance ? { guidance } : {}) }));
@@ -597,12 +596,25 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
     expect(closed.find(item => item.id === required.id)).toMatchObject({ status: "PENDING" });
     expect(closed.find(item => item.id === withdrawn.id)).toMatchObject({ status: "REJECTED", proposalWithdrawn: true });
     const accept = (actor: string) => access.acceptTaskProposal(f.projectId, actor, f.accessA, race.id, acceptTaskProposalSchema.parse({
-      expectedVersion: 1, clientKey: randomUUID(), title: "Baseline work", response: "Accepted by the team",
+      expectedVersion: 1, clientKey: randomUUID(), title: "Baseline work",
     }));
-    const outcomes = await Promise.allSettled([accept(f.owner), accept(f.member)]);
+    await expect(accept(f.member)).rejects.toMatchObject({ statusCode: 403 });
+    const outcomes = await Promise.allSettled([accept(f.owner), accept(f.owner)]);
     expect(outcomes.map(outcome => outcome.status).sort()).toEqual(["fulfilled", "rejected"]);
     expect(outcomes.find(outcome => outcome.status === "rejected")).toMatchObject({ reason: { statusCode: 409 } });
-    expect(await db.projectTask.count({ where: { projectId: f.projectId, targetId: race.id } })).toBe(1);
+    const sharedTasks = await db.projectTask.findMany({ where: { projectId: f.projectId, targetId: race.id } });
+    expect(sharedTasks).toHaveLength(1);
+    const [sharedTask] = sharedTasks;
+    expect(sharedTask).toMatchObject({ assigneeId: null, parentTaskId: null, createdById: f.owner });
+    expect(await db.mentorFeedback.findUnique({ where: { id: race.id } })).toMatchObject({ status: "ACCEPTED", handledById: f.owner, response: "" });
+    expect((await tasks.list(f.projectId, f.member, taskQuerySchema.parse({ mentorProposed: "1" }))).items[0]?.id).toBe(sharedTask!.id);
+
+    const child = await tasks.save(f.projectId, f.owner, {
+      title: "Gather baseline measurements", description: "", status: "TODO", blockedReason: "",
+      assigneeId: f.member, milestoneId: null, dueAt: null, link: null, parentTaskId: sharedTask!.id, clientKey: randomUUID(),
+    });
+    const personalTasks = await tasks.list(f.projectId, f.member, taskQuerySchema.parse({ mine: "1" }));
+    expect(personalTasks.items.map(item => item.id)).toEqual([child.id]);
   });
 
   it("allows active advisors to assign by default and follows the task through confirmation", async () => {
@@ -690,7 +702,7 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
     await expect(access.feedback(f.projectId, f.mentorA, f.accessA, 1, undefined, { threadId: created.feedbackId })).rejects.toThrow();
   });
 
-  it.skipIf(process.env.MENTOR_GUIDANCE_BROWSER !== "1")("opens a real research discussion and completes a mentor assignment on desktop and mobile", async () => {
+  async function verifyGuidanceBrowser(flow: "direct" | "team") {
     const { chromium, expect: uiExpect } = await import("@playwright/test");
     const { createApp } = await import("../../../app.js");
     const { tokenService, hashOpaqueToken } = await import("../../auth/token.service.js");
@@ -712,8 +724,8 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
       const api = `http://127.0.0.1:${address.port}`;
       const web = process.env.MENTOR_GUIDANCE_WEB_ORIGIN ?? "http://localhost:8080";
       if (!/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(web)) throw Error("The browser fixture requires a local Vite origin");
-      async function pageFor(person: typeof student, width: number) {
-        const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 940 } });
+      async function pageFor(person: typeof student, width: number, colorScheme: "light" | "dark" = "light") {
+        const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 940 }, colorScheme });
         await context.addInitScript(({ id, token, webOrigin }) => {
           if (location.origin !== webOrigin) return;
           localStorage.setItem("lumigap.uiLanguage", "en");
@@ -739,6 +751,44 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
         return { page, errors };
       }
       const { page: teamPage, errors: teamErrors } = await pageFor(student, 1440);
+      if (flow === "team") {
+        const { page: memberPage, errors: memberErrors } = await pageFor(await identity(f.member), 1280);
+        const proposal = await access.comment(f.projectId, f.mentorA, f.accessA, mentorFeedbackSchema.parse({
+          kind: "MESSAGE", body: "Divide the literature survey across the team.", clientKey: randomUUID(),
+          guidance: {
+            type: "SUGGESTION", title: "Survey the baseline papers", responseRequested: true,
+            taskProposal: { title: "Survey the baseline papers", expectedOutcome: "One comparison table from the team." },
+          },
+        }));
+        const proposalUrl = `${web}/projects/${f.projectId}?tab=support&view=mentors&guidance=1&guidanceSection=proposals&mentorAccess=${f.accessA}&feedback=${proposal.id}`;
+        await memberPage.goto(proposalUrl);
+        await uiExpect(memberPage.getByText("Waiting for the project owner to accept this request for the team.")).toBeVisible();
+        await uiExpect(memberPage.getByRole("button", { name: "Accept for the team" })).toHaveCount(0);
+        const { page: mobileOwnerPage, errors: mobileOwnerErrors } = await pageFor(student, 390, "dark");
+        for (const page of [teamPage, mobileOwnerPage]) {
+          await page.goto(proposalUrl);
+          await page.getByRole("button", { name: "Accept for the team" }).click();
+          const acceptDialog = page.getByRole("dialog", { name: "Accept team work" });
+          await uiExpect(acceptDialog.getByRole("option", { name: "Shared team task" })).toHaveAttribute("aria-selected", "true");
+          await uiExpect(acceptDialog.getByRole("button", { name: "Confirm & accept" })).toBeEnabled();
+          expect(await acceptDialog.evaluate(element => {
+            const rect = element.getBoundingClientRect();
+            return rect.left >= 0 && rect.right <= innerWidth && getComputedStyle(element).backgroundColor !== "rgba(0, 0, 0, 0)";
+          })).toBe(true);
+        }
+        await uiExpect(teamPage.locator("html")).toHaveClass(/\blight\b/);
+        await uiExpect(mobileOwnerPage.locator("html")).toHaveClass(/\bdark\b/);
+        await mobileOwnerPage.getByRole("button", { name: "Confirm & accept" }).click();
+        await uiExpect(mobileOwnerPage.getByRole("dialog", { name: "Accept team work" })).toHaveCount(0);
+        await mobileOwnerPage.getByRole("link", { name: /survey the baseline papers/i }).click();
+        const teamTask = mobileOwnerPage.getByRole("dialog", { name: "Task details" });
+        await uiExpect(teamTask.getByText("Shared team task", { exact: true })).toBeVisible();
+        await uiExpect(teamTask.getByRole("button", { name: "Add subtask" })).toBeVisible();
+        expect(mobileOwnerErrors, "Mobile owner page errors").toEqual([]);
+        expect(memberErrors, "Assignee page errors").toEqual([]);
+        expect(teamErrors, "Student page errors").toEqual([]);
+        return;
+      }
       await teamPage.goto(`${web}/projects/${f.projectId}?tab=chat&channel=mentors&guidance=1&guidanceSection=discussion&mentorAccess=${f.accessA}`);
       const teamPanel = teamPage.getByRole("region", { name: "Research discussion" });
       try {
@@ -791,11 +841,12 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
       await taskDialog.getByLabel("Requirements & expected outcome").fill("Record the source of each baseline in the table.");
       await taskDialog.getByRole("button", { name: "Assign work", exact: true }).click();
       await uiExpect(taskDialog).toHaveCount(0);
-      await uiExpect(assignments.getByText(taskName).first()).toBeVisible();
+      const mentorWorkDetail = mentorPage.getByRole("dialog", { name: taskName });
+      await uiExpect(mentorWorkDetail).toBeVisible();
       const assigned = await db.projectTask.findFirstOrThrow({ where: { projectId: f.projectId, title: taskName } });
       const mentorAssignmentUrl = mentorPage.url();
       await mentorPage.reload();
-      await uiExpect(assignments.getByText(taskName).first()).toBeVisible();
+      await uiExpect(mentorWorkDetail).toBeVisible();
 
       await memberPage.goto(`${web}/projects/${f.projectId}?tab=tasks`);
       await memberPage.getByRole("button", { name: "My tasks", exact: true }).click({ timeout: 25_000 });
@@ -823,20 +874,21 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
       await submitResult();
 
       await mentorPage.goto(mentorAssignmentUrl);
-      await assignments.getByRole("button", { name: "Request supplement" }).click();
+      await mentorWorkDetail.getByRole("button", { name: "Request supplement" }).click();
       await mentorPage.getByRole("dialog").locator("textarea").fill("Add the raw table to the project.");
       await mentorPage.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
-      await uiExpect(assignments.getByText("Supplement requested", { exact: true })).toBeVisible({ timeout: 15_000 });
+      await uiExpect(mentorWorkDetail.getByText("Supplement requested", { exact: true })).toBeVisible({ timeout: 15_000 });
       await memberPage.reload();
       await taskDetails.getByRole("button", { name: "Submit an updated result" }).click();
       await resultDialog.locator("textarea").first().fill("Added the raw table with its sources.");
       await submitResult();
 
       await mentorPage.reload();
-      await assignments.getByRole("button", { name: "Confirm result" }).click();
+      await mentorWorkDetail.getByRole("button", { name: "Confirm result" }).click();
       await mentorPage.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
-      await uiExpect(assignments.getByText("Result confirmed", { exact: true })).toBeVisible({ timeout: 15_000 });
+      await uiExpect(mentorWorkDetail.getByText("Result confirmed", { exact: true })).toBeVisible({ timeout: 15_000 });
       expect(await mentorPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
       expect(memberErrors, "Assignee page errors").toEqual([]);
       expect(teamErrors, "Student page errors").toEqual([]);
       expect(mentorErrors, "Mentor page errors").toEqual([]);
@@ -846,5 +898,10 @@ describe.skipIf(!enabled).sequential("Research Progress & Mentor Guidance Postgr
       server.closeAllConnections();
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }
-  }, 180_000);
+  }
+
+  it.skipIf(process.env.MENTOR_GUIDANCE_BROWSER !== "1")("opens a real research discussion and completes a mentor assignment on desktop and mobile",
+    () => verifyGuidanceBrowser("direct"), 180_000);
+  it.skipIf(process.env.MENTOR_GUIDANCE_BROWSER !== "1")("accepts shared team work in Chromium on desktop and mobile",
+    () => verifyGuidanceBrowser("team"), 180_000);
 });

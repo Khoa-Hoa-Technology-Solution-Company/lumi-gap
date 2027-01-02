@@ -36,11 +36,14 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
   const [action, setAction] = useState<LifecycleAction | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [leaveReason, setLeaveReason] = useState("");
-  const leaveImpact = useProjectLeaveImpact(project._id, action === "leave");
   const archive = useArchiveProject(project._id);
   const restore = useRestoreProject(project._id);
   const softDelete = useDeleteProject(project._id);
   const leave = useLeaveProject(project._id);
+  const leaveImpact = useProjectLeaveImpact(
+    project._id,
+    action === "leave" && !leave.isPending && !leave.isSuccess,
+  );
   const pending = archive.isPending || restore.isPending || softDelete.isPending || leave.isPending;
   const lock = useRef(false);
 
@@ -87,7 +90,7 @@ export function ProjectLifecycleSection({ project }: { project: IProject }) {
         setAction(null);
         setConfirmation("");
         setLeaveReason("");
-        navigate("/projects");
+        navigate("/projects", { replace: true });
         return;
       }
       setAction(null);

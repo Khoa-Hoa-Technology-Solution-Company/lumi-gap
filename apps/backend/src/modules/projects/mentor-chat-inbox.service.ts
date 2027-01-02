@@ -31,9 +31,14 @@ export async function readMentorChatInbox(actorInput: string, query: MentorChatI
     if (!actor) throw AppError.unauthorized();
     await assertVerifiedLecturer(tx, actor.id);
     const project = query.projectId ? parseDatabaseId(query.projectId) : null;
-    const exactConversation = project && query.accessId
-      ? Prisma.sql`AND a.id = ${query.accessId}::uuid AND ${project.kind === "uuid" ? Prisma.sql`p.id = ${project.value}::uuid` : Prisma.sql`p.legacy_mongo_id = ${project.value}`}`
-      : Prisma.empty;
+    const projectFilter = project
+      ? (project.kind === "uuid" ? Prisma.sql`p.id = ${project.value}::uuid` : Prisma.sql`p.legacy_mongo_id = ${project.value}`)
+      : null;
+    const exactConversation = projectFilter && query.accessId
+      ? Prisma.sql`AND a.id = ${query.accessId}::uuid AND ${projectFilter}`
+      : projectFilter
+        ? Prisma.sql`AND ${projectFilter}`
+        : Prisma.empty;
     const titleFilter = query.q
       ? Prisma.sql`AND strpos(lower(s.project_title), lower(${query.q})) > 0`
       : Prisma.empty;

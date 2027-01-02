@@ -550,6 +550,10 @@ const CATALOG = {
     title: { en: "Research project closed", vi: "Dự án nghiên cứu đã kết thúc" },
     message: { en: "{project} has been marked {status} ({outcome}). Contribution records are preserved.", vi: "Dự án {project} đã chuyển sang trạng thái {status} ({outcome}). Hồ sơ đóng góp vẫn được lưu." },
   },
+  "mentorship.project_closed_slot_released": {
+    title: { en: "Mentored project closed", vi: "Dự án hướng dẫn đã kết thúc" },
+    message: { en: "{project} has been marked {status}. Your mentoring slot has been released and your feedback history is preserved.", vi: "Dự án {project} đã chuyển sang trạng thái {status}. Suất hướng dẫn của bạn đã được giải phóng và toàn bộ lịch sử góp ý vẫn được lưu." },
+  },
   "projects.integrity_response_requested": {
     title: { en: "Response requested for research integrity case", vi: "Yêu cầu phản hồi về liêm chính nghiên cứu" },
     message: { en: "An administrator requested your response on {caseTitle}.", vi: "Quản trị viên yêu cầu bạn phản hồi về hồ sơ {caseTitle}." },

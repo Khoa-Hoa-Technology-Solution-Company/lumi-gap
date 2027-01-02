@@ -91,6 +91,10 @@ vi.mock("@/i18n", async () => {
           "Recruitment Plan": "Kế hoạch tìm cố vấn",
           "Manage sharing": "Quản lý chia sẻ",
           "Lecturers for your project": "Giảng viên đang nhận hướng dẫn",
+          "mentorDiscovery.allEligibleHeading": "Tất cả cố vấn đủ điều kiện",
+          "mentorDiscovery.recommendedHeading": "Giảng viên được đề xuất",
+          "mentorDiscovery.availableFallbackHeading": "Giảng viên hiện có đang nhận hướng dẫn",
+          "mentorDiscovery.availableFallbackNotice": "Chưa có giảng viên khớp trực tiếp với chủ đề dự án. Hệ thống đang hiển thị các giảng viên hiện có đang nhận hướng dẫn — bạn có thể tìm theo tên hoặc bổ sung chủ đề dự án để nhận gợi ý sát hơn.",
           "View matching evidence": "Chuyên môn & hỗ trợ",
           "View profile": "Xem hồ sơ",
           "supervisor.accepting": "Đang nhận nhóm mới",
@@ -275,7 +279,7 @@ describe("Research Mentoring & Academic Support UI/UX Refinement", () => {
     expect(host.textContent).not.toContain("gợi ý chưa xác nhận");
     expect(findButton("Thêm nhu cầu bổ sung")).toBeUndefined();
     expect(findButton("Gợi ý nhu cầu bổ sung")).toBeUndefined();
-    expect(host.textContent).toContain("Giảng viên đang nhận hướng dẫn");
+    expect(host.textContent).toContain("Giảng viên hiện có đang nhận hướng dẫn");
     expect(host.textContent).not.toContain("Giảng viên dành cho nhóm bạn");
     expect(host.textContent).toContain("Đang nhận nhóm mới");
     expect(host.textContent).not.toContain("Tự công bố đang nhận hướng dẫn");

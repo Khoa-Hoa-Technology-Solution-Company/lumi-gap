@@ -31,21 +31,31 @@ export function MentorChatInbox({ actorId }: { actorId: string }) {
   const projectId = params.get("projectId") ?? "";
   const accessId = params.get("mentorAccess") ?? "";
   const selected = Boolean(projectId || accessId);
-  const validSelection = projectIdPattern.test(projectId) && accessIdPattern.test(accessId);
+  const hasProjectId = projectIdPattern.test(projectId);
+  const hasAccessId = accessIdPattern.test(accessId);
+  const validSelection = hasProjectId && (!accessId || hasAccessId);
   const [search, setSearch] = useState("");
   const [unread, setUnread] = useState(false);
   const q = useDebouncedValue(search.trim(), 250);
   const [pagination, setPagination] = useState({ page: 1, q, unread });
   const page = pagination.q === q && pagination.unread === unread ? pagination.page : 1;
   const list = useMentorChatInbox(actorId, { ...(page > 1 ? { page } : {}), ...(q ? { q } : {}), ...(unread ? { unread: "true" as const } : {}) });
-  const detail = useMentorChatInbox(actorId, { projectId, accessId }, validSelection);
+  const detail = useMentorChatInbox(
+    actorId,
+    hasAccessId ? { projectId, accessId } : { projectId },
+    validSelection,
+  );
   const detailDenied = isAxiosError(detail.error) && [401, 403, 404].includes(detail.error.response?.status ?? 0);
-  // Exact lookups accept both ID formats, but always have the same access ID.
-  const loadedConversation = detail.data?.items.find(item => item.accessId === accessId);
+  // Exact lookups accept both ID formats; when only projectId is provided, select the project's active mentor thread.
+  const loadedConversation = hasAccessId
+    ? detail.data?.items.find(item => item.accessId === accessId)
+    : detail.data?.items[0];
   const unavailable = selected && (!validSelection || detailDenied || detail.isSuccess && !loadedConversation);
   const conversations = list.isError ? [] : list.data?.items ?? [];
   const cachedConversation = validSelection
-    ? conversations.find(item => item.accessId === accessId && item.projectId === projectId)
+    ? (hasAccessId
+        ? conversations.find(item => item.accessId === accessId && item.projectId === projectId)
+        : conversations.find(item => item.projectId === projectId))
     : undefined;
   const conversation = unavailable ? undefined : (loadedConversation ?? cachedConversation);
   const activeAccessId = conversation?.accessId;
@@ -59,8 +69,8 @@ export function MentorChatInbox({ actorId }: { actorId: string }) {
   const today = new Date().toDateString();
 
   useEffect(() => {
-    if (unavailable && validSelection) discardMentorChatDraft(cache, actorId, accessId);
-  }, [unavailable, validSelection, cache, actorId, accessId]);
+    if (unavailable && validSelection && hasAccessId) discardMentorChatDraft(cache, actorId, accessId);
+  }, [unavailable, validSelection, hasAccessId, cache, actorId, accessId]);
   useEffect(() => {
     if (previousSelection.current && !accessId && searchInput.current?.getClientRects().length) searchInput.current.focus();
     previousSelection.current = accessId;
@@ -106,7 +116,7 @@ export function MentorChatInbox({ actorId }: { actorId: string }) {
           </div> : <>
             {conversations.length ? <ul>
               {conversations.map(item => {
-                const isActive = accessId === item.accessId;
+                const isActive = activeAccessId ? activeAccessId === item.accessId : accessId === item.accessId;
                 const message = item.latestMessage;
                 const time = message ? new Date(message.createdAt) : undefined;
                 const href = `/mentor-workspace?${new URLSearchParams({ view: "messages", projectId: item.projectId, mentorAccess: item.accessId })}`;

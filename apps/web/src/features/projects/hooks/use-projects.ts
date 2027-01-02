@@ -327,11 +327,21 @@ export function useLeaveProject(id: string) {
   const actorId = useAuthStore(state => state.user?.id);
   return useMutation({
     mutationFn: (reason?: string) => projectsApi.leave(id, reason),
+    onMutate: async () => {
+      await Promise.all([
+        queryClient.cancelQueries({ predicate: query => isProjectDetailQuery(query, id) }),
+        ...(actorId ? [queryClient.cancelQueries({ queryKey: ["project", actorId, id] })] : []),
+      ]);
+    },
     onSuccess: () => {
-      queryClient.removeQueries({ predicate: query => isProjectDetailQuery(query, id) });
-      if (actorId) queryClient.removeQueries({ queryKey: ["project", actorId, id] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["personal-contributions"] });
+      // Defer removing departed-project queries until after the page navigates away
+      // so still-mounted detail observers do not immediately refetch and trigger 403/404.
+      window.setTimeout(() => {
+        queryClient.removeQueries({ predicate: query => isProjectDetailQuery(query, id) });
+        if (actorId) queryClient.removeQueries({ queryKey: ["project", actorId, id] });
+      }, 0);
     },
   });
 }

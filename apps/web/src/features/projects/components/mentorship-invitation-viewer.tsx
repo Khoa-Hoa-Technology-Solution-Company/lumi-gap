@@ -113,6 +113,7 @@ function InvitationViewer({
     Record<string, NeedScopeConfirmationResponse>
   >({});
   const bodyRef = useRef<HTMLDivElement>(null);
+  const scopeSectionRef = useRef<HTMLElement>(null);
 
   const key = ["academic-support", userId, "invitation-detail", projectId, activeRequestId];
   const query = useQuery({
@@ -758,27 +759,28 @@ function InvitationViewer({
 
 {hasScopeConfirmation ? (() => {
                       const answeredCount = scopeTopics.filter(topic => Boolean(scopeResponses[topic.id])).length;
+                      const allAnswered = answeredCount === scopeTopics.length;
                       const allSupported = scopeTopics.every(topic => scopeResponses[topic.id] === "CAN_SUPPORT");
                       return (
-                      <section className="space-y-3 border-t border-border/70 pt-5 text-xs">
+                      <section ref={scopeSectionRef} className="space-y-3 border-t border-border/70 pt-5 text-xs">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <h3 className="text-sm font-semibold text-foreground">
-                                {isVi
-                                  ? "Xác nhận phạm vi hỗ trợ dự kiến (tùy chọn)"
-                                  : "Confirm intended support scope (optional)"}
+                                {t("supervisor.scopeConfirmTitle")}
                               </h3>
-                              {answeredCount > 0 ? (
-                                <span className="inline-flex items-center rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium tabular-nums text-emerald-700 dark:text-emerald-300">
-                                  {isVi ? `Đã chọn ${answeredCount}/${scopeTopics.length}` : `${answeredCount}/${scopeTopics.length} selected`}
-                                </span>
-                              ) : null}
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                                  allAnswered
+                                    ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                                }`}
+                              >
+                                {isVi ? `Đã chọn ${answeredCount}/${scopeTopics.length}` : `${answeredCount}/${scopeTopics.length} selected`}
+                              </span>
                             </div>
                             <p className="text-xs leading-5 text-muted-foreground">
-                              {isVi
-                                ? "Chọn trạng thái cho từng mục bên dưới. Chỉ những mục chọn “Có thể hỗ trợ” mới được ghi nhận là đã thống nhất khi chấp nhận lời mời."
-                                : "Choices are saved when you accept. Only items marked “Can support” are agreed. Unanswered items remain open for discussion."}
+                              {t("supervisor.scopeConfirmSubtitle")}
                             </p>
                           </div>
                           {scopeTopics.length > 1 && (
@@ -1038,6 +1040,13 @@ function InvitationViewer({
           item={item}
           open={confirmAccept}
           onOpenChange={setConfirmAccept}
+          onReturnToScope={() => {
+            setConfirmAccept(false);
+            setActiveTab("overview");
+            requestAnimationFrame(() => {
+              scopeSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+            });
+          }}
           onConflict={() => {
             setConfirmAccept(false);
             setReviewAfterConflict(true);

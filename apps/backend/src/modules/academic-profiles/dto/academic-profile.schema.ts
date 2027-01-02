@@ -64,7 +64,7 @@ const availabilitySchema = <T extends z.ZodTypeAny>(typeSchema: T) => z.object({
   types: z.array(typeSchema).max(20).transform((items) => [...new Set(items)]),
   preferredTopics: normalizeList(30),
   preferredTopicIds: z.array(z.string().uuid()).max(10).optional(),
-  maxActiveProjects: z.number().int().min(1).max(20).nullable().optional(),
+  maxActiveProjects: z.number().int().min(1).max(10).nullable().optional(),
   externalGroupCount: z.number().int().min(0).max(20).nullable().optional(),
   note: optionalText(1000),
 }).strict();
