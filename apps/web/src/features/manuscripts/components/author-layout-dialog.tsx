@@ -18,6 +18,7 @@ import { authorFieldIssue, normalizeAuthorOrcid, visibleAuthorContacts, type Ema
 import { AuthorContactFields, AuthorEmailVisibility } from "./author-contact-fields";
 import { AttributionAuthorFields } from "./attribution-author-fields";
 import { AttributionContributors } from "./attribution-contributors";
+import { AttributionWorkRecords } from "./attribution-work-records";
 import { AuthorLayoutOptions } from "./author-layout-options";
 
 const field = "mt-1 block w-full rounded-md border bg-background px-3 py-2 text-sm";
@@ -305,6 +306,7 @@ export function AuthorLayoutDialog(props: Props) {
             {vi ? `Danh sách đóng góp dựa trên v${check.sourceVersion}. Lưu bản khai nháp hoặc áp dụng vào LaTeX, rồi chọn “Kiểm tra PDF và gửi”.`
               : `Contributors are based on v${check.sourceVersion}. Save the draft or apply changes to LaTeX, then select “Review PDF and send”.`}
           </p>
+          <AttributionWorkRecords key={check.snapshotId} projectId={project} check={check} />
           <AttributionContributors compact detected={check.detectedContributors} participants={check.eligibleProjectParticipants}
             viewerId={viewer} peopleById={peopleById} draft={draft}
             onChange={next => { setEditedDraft(next); setNotice(""); }} />

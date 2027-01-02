@@ -66,8 +66,8 @@ function prefetchProjectTab(tab: ProjectTab) {
   });
 }
 
-export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount, chatUnreadCount = 0, loading = false, allowedTabs, collapsed = false, showCounts = true, labelOverrides }:  {
-  activeTab: ProjectTab; onChange: (tab: ProjectTab) => void; paperCount: number; memberCount: number; chatUnreadCount?: number; loading?: boolean; allowedTabs?: readonly ProjectTab[]; collapsed?: boolean; showCounts?: boolean; labelOverrides?: Partial<Record<ProjectTab, string>>;
+export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount, chatUnreadCount = 0, supportAttentionCount = 0, loading = false, allowedTabs, collapsed = false, showCounts = true, labelOverrides }:  {
+  activeTab: ProjectTab; onChange: (tab: ProjectTab) => void; paperCount: number; memberCount: number; chatUnreadCount?: number; supportAttentionCount?: number; loading?: boolean; allowedTabs?: readonly ProjectTab[]; collapsed?: boolean; showCounts?: boolean; labelOverrides?: Partial<Record<ProjectTab, string>>;
 }) {
   const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
@@ -113,7 +113,9 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
             {sections.filter(section => section.group === group).map(section => {
               const count = !showCounts ? undefined : section.key === "papers" ? paperCount : section.key === "members" ? memberCount : undefined;
               const unread = section.key === "chat" && chatUnreadCount > 0 ? chatUnreadCount : 0;
-              const unreadText = unread > 99 ? "99+" : String(unread);
+              const attention = section.key === "support" && supportAttentionCount > 0 ? supportAttentionCount : 0;
+              const badgeCount = unread || attention;
+              const badgeText = badgeCount > 99 ? "99+" : String(badgeCount);
               const Icon = section.icon;
               const isSelected = activeTab === section.key;
               const label = t(labelOverrides?.[section.key] ?? section.label);
@@ -127,7 +129,7 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
                   aria-selected={isSelected}
                   aria-current={isSelected ? "page" : undefined}
                   aria-controls={`project-panel-${section.key}`}
-                  aria-label={unread > 0 ? `${label} (${unreadText})` : label}
+                  aria-label={badgeCount > 0 ? `${label} (${badgeText})` : label}
                   tabIndex={isSelected ? 0 : -1}
                   onKeyDown={e => keyDown(e, sections.indexOf(section))}
                   onMouseEnter={() => prefetchProjectTab(section.key)}
@@ -136,9 +138,9 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
                 >
                   <span className="relative inline-flex shrink-0">
                     <Icon className={`h-4 w-4 shrink-0 transition-colors ${isSelected ? "text-primary" : "text-muted-foreground"}`} />
-                    {collapsed && unread > 0 && (
+                    {collapsed && badgeCount > 0 && (
                       <span
-                        className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-primary ring-2 ring-card"
+                        className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-card ${unread > 0 ? "bg-primary" : "bg-muted-foreground/75"}`}
                         aria-hidden="true"
                       />
                     )}
@@ -150,8 +152,16 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
                       data-testid="project-nav-chat-unread"
                       aria-hidden="true"
                     >
-                      {unreadText}
+                      {badgeText}
                     </span>
+                  ) : attention > 0 ? (
+                    <small
+                      className="ml-auto inline-flex shrink-0 items-center justify-center whitespace-nowrap font-mono text-[11px] font-semibold tabular-nums"
+                      data-testid="project-nav-support-attention"
+                      aria-hidden="true"
+                    >
+                      {badgeText}
+                    </small>
                   ) : count !== undefined ? (
                     <small className="ml-auto inline-flex shrink-0 items-center justify-center whitespace-nowrap font-mono text-[11px] font-semibold tabular-nums">
                       {count}
@@ -159,7 +169,7 @@ export function ProjectSectionNav({ activeTab, onChange, paperCount, memberCount
                   ) : null}
                 </button>
               );
-              return collapsed ? <Tooltip key={section.key}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side="right">{label}{unread > 0 ? ` (${unreadText})` : count !== undefined ? ` (${count})` : ""}</TooltipContent></Tooltip> : button;
+              return collapsed ? <Tooltip key={section.key}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side="right">{label}{badgeCount > 0 ? ` (${badgeText})` : count !== undefined ? ` (${count})` : ""}</TooltipContent></Tooltip> : button;
             })}
           </div>
         ))}

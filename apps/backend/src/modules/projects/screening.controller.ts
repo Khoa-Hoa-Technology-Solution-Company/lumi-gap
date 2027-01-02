@@ -3,6 +3,7 @@ import { screeningEventHub } from "./screening.events.js";
 import { manuscriptEvents, type MemberRevokedEvent } from "../workspaces/manuscript-events.js";
 import { screeningCaseService } from "./screening-case.service.js";
 import { screeningObligationsService } from "./screening-obligations.js";
+import { listAssignedScreeningReviews } from "./screening-assigned-reviews.js";
 import { libraryAssessmentService as library } from "./library-assessment.service.js";
 import { projectAnalysisSetService as sets } from "./project-analysis-set.service.js";
 import type { Request, Response } from "express";
@@ -12,6 +13,7 @@ import { screeningPageSchema, screeningHistorySchema } from "./dto/screening.sch
 const project = (r: Request) => String(r.params.id), actor = (r: Request) => r.user!.sub, round = (r: Request) => String(r.params.roundId);
 const send = (r: Response, data: unknown, status = 200) => r.status(status).json({ success: true, data });
 export const screeningController = {
+  assignedReviews: async (r: Request, res: Response) => send(res, await listAssignedScreeningReviews(project(r), actor(r), Number(r.query.page ?? 1))),
   confirmConsensus: async (r: Request, res: Response) => send(res, await service.confirmConsensus(project(r), actor(r), round(r), r.body)),
   automaticTasks: async (r: Request, res: Response) => send(res, await screeningObligationsService.list(project(r), actor(r), r.query as any)),
   resumeFullText: async (r: Request, res: Response) => send(res, await service.resumeFullText(project(r), actor(r), round(r), r.body)),

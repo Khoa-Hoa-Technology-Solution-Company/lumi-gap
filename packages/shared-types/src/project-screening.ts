@@ -8,6 +8,14 @@ export interface ScreeningAutomaticTask {
   status: ScreeningTaskStatus; title: string; reason: string; phase: ScreeningPhase; roundNumber: number;
   roundStatus: string; roundActive: boolean; dueAt: string | null; endedAt: string | null; updatedAt: string; actionLabel?: string;
 }
+export interface AssignedScreeningReview {
+  id: string;
+  paperId: string;
+  roundId: string;
+  title: string;
+  assigneeName: string;
+  dueAt: string | null;
+}
 export interface ScreeningTaskFeedback {
   roundId?: string; completedAction: string; nextStatus: string; nextActor: string;
 }

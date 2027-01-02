@@ -12,9 +12,9 @@ import { ManuscriptAttributionDialog } from "../components/manuscript-attributio
 import { creditRoleMetadata, creditRoles } from "@trend/shared-types";
 import { creditAttributionEn, creditAttributionVi } from "@/i18n/locales/credit-attribution";
 import { getNotificationDestination } from "@/features/notifications/utils/notification-destination";
-const mocks=vi.hoisted(()=>({changed:vi.fn(),pdf:vi.fn(),get:vi.fn(),save:vi.fn(),reopen:vi.fn(),decide:vi.fn(),publish:vi.fn(),statement:vi.fn(),download:vi.fn()}));
+const mocks=vi.hoisted(()=>({changed:vi.fn(),pdf:vi.fn(),get:vi.fn(),save:vi.fn(),reopen:vi.fn(),decide:vi.fn(),publish:vi.fn(),statement:vi.fn(),download:vi.fn(),linkWork:vi.fn()}));
 vi.mock('@/i18n',()=>({useI18n:()=>({language:'vi',t:(key:string)=>creditAttributionVi[key]||key})}));
-vi.mock('../manuscripts.api',()=>({saveDownload:mocks.download,manuscriptsApi:{attributionDocument:mocks.pdf,attributionCheck:mocks.get,saveAttributionCheck:mocks.save,reopenAttribution:mocks.reopen,decideAttributionCheck:mocks.decide,publish:mocks.publish,creditStatement:mocks.statement}}));
+vi.mock('../manuscripts.api',()=>({saveDownload:mocks.download,manuscriptsApi:{attributionDocument:mocks.pdf,attributionCheck:mocks.get,saveAttributionCheck:mocks.save,reopenAttribution:mocks.reopen,decideAttributionCheck:mocks.decide,publish:mocks.publish,creditStatement:mocks.statement,linkAttributionWork:mocks.linkWork}}));
 let root:Root,host:HTMLDivElement,client:QueryClient;
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.resetAllMocks();mocks.pdf.mockRejectedValue(new Error("PDF unavailable"));host=document.createElement('div');document.body.append(host);root=createRoot(host);client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0},mutations:{retry:false}}});});
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();client.clear();vi.unstubAllGlobals();});
@@ -227,6 +227,37 @@ it('allows the project owner to add a non-LaTeX project member from eligibleProj
   const savedDraft = savedInput.draft;
   expect(savedDraft.proposedAuthors.map((a:{userId:string})=>a.userId)).toEqual(['A','C']);
   expect(savedDraft.proposedAuthors[1]!.creditRoles).toEqual(['SOFTWARE','FORMAL_ANALYSIS']);
+});
+it("reviews linked research work in the author layout before choosing authors", async () => {
+  const participant = { userId: "C", name: "Data analyst", creditRoles: ["FORMAL_ANALYSIS"], membershipStatus: "ACTIVE",
+    sources: ["Project contribution (accepted)"], retainedWords: 0, allocationPercentage: null, attributionState: "UNREVIEWED" };
+  const work = { id: "work-analysis", version: 2, title: "Phân tích dữ liệu thí nghiệm", workDate: "2026-12-01",
+    reviewStatus: "CONFIRMED", linked: false, participants: [participant] };
+  const check = {
+    projectId: "resolved-project-id", manuscriptId: "m", snapshotId: "s", viewerId: "A", viewerCanManage: true, sourceVersion: 1,
+    checkId: null, proposedAuthors: [], acknowledgements: [], omittedContributors: [], publicationPolicy: policy,
+    detectedContributors: [], eligibleProjectParticipants: [participant], workContributionRecords: [work],
+  };
+  mocks.get.mockResolvedValue(check);
+  mocks.linkWork.mockImplementation(async () => {
+    const updated = {
+      ...check, detectedContributors: [participant], eligibleProjectParticipants: [],
+      workContributionRecords: [{ ...work, linked: true }],
+    };
+    mocks.get.mockResolvedValue(updated);
+    return updated;
+  });
+  await render(<AuthorLayoutDialog project="p" manuscript="m" viewer="A" path="main.tex" title="Paper"
+    source={"\\documentclass{article}\\begin{document}\\end{document}"} sequence={1} snapshot="s" canApply unavailable="" onClose={vi.fn()} onApply={vi.fn()} />);
+  const records = [...document.querySelectorAll("details")].find(node => node.textContent?.includes("Hồ sơ đóng góp nghiên cứu"));
+  expect(records).toBeDefined();
+  await act(async () => { records!.open = true; });
+  expect(records!.textContent).toContain("Phân tích dữ liệu thí nghiệm");
+  await click("Liên kết với bản thảo");
+  expect(mocks.linkWork).toHaveBeenCalledWith("p", "m", "s", "work-analysis", 2);
+  expect(records!.textContent).toContain("Đã liên kết");
+  expect(document.querySelector('[role="group"][aria-label="Data analyst"] button')?.getAttribute("aria-pressed")).toBe("false");
+  expect(mocks.save).not.toHaveBeenCalled();
 });
 it("previews and downloads the declared authors separately without changing the review mode", async () => {
   mocks.get.mockResolvedValue({

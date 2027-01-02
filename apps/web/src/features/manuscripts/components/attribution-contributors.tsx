@@ -12,7 +12,7 @@ function suggestedRoles(detected: DetectedScopeContributor) {
   const roles = new Set<CreditRole>(detected.creditRoles ?? []);
   if (roles.size === 0) {
     const hasWriting = detected.sources.some(s =>
-      ["Manuscript workspace creator", "Manuscript file contributor", "LaTeX source revision", "Retained manuscript writing"].includes(s),
+      s === "LaTeX source revision" || s === "Retained manuscript writing",
     );
     const hasReviewEdit = detected.sources.some(s =>
       ["Accepted manuscript suggestion", "Submitted review of a manuscript version"].includes(s),
@@ -129,8 +129,8 @@ export function AttributionContributors({
           {required && <span className="font-medium">{t("Evidence sources")}: </span>}
           {sources.map(source => t(source)).join(" · ") || t("Recorded activity")}
         </p>}
-        {!required && person.creditRoles?.length > 0 && <p className="text-muted-foreground">
-          {vi ? "CRediT dự án: " : "Project CRediT: "}
+        {person.creditRoles?.length > 0 && <p className="text-muted-foreground">
+          {t(required ? "Scoped CRediT:" : "Project CRediT:")}{" "}
           {person.creditRoles.map(code => vi ? creditRoleMetadata[code].nameVi : creditRoleMetadata[code].name).join(", ")}
         </p>}
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={[name, email].filter(Boolean).join(" · ")}>

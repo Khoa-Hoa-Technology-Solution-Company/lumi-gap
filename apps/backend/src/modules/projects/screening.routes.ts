@@ -13,6 +13,7 @@ screeningRouter.use((_r, res, next) => { res.set("Cache-Control", "private, no-s
 screeningRouter.get("/config", base, c.config);
 screeningRouter.get("/adjudications", base, c.adjudicationTasks);
 screeningRouter.get("/automatic-tasks", base, c.automaticTasks);
+screeningRouter.get("/assigned-reviews", base, validate(z.object({ page: z.coerce.number().int().min(1).max(10000).optional() }).strict(), "query"), c.assignedReviews);
 screeningRouter.put("/config", writes, base, validate(s.screeningConfigSchema), c.configure);
 screeningRouter.get("/papers", base, validate(s.screeningPageSchema, "query"), c.board);
 screeningRouter.post("/rounds", writes, base, validate(s.screeningStartSchema), c.start);

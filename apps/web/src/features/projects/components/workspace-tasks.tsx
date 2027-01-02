@@ -14,6 +14,7 @@ import { taskPriorities, taskStatuses, taskToForm } from "./workspace-task-utils
 const TaskBoardView = lazy(() => import("./workspace-task-board").then(module => ({ default: module.TaskBoardView })));
 import { WorkspaceTaskHistory } from "./workspace-task-history";
 import { ScreeningAdjudicationDialog } from "./screening-adjudication";
+import { AssignedScreeningReviews } from "./assigned-screening-reviews";
 import { isTaskArtifactPopupKind, type TaskArtifactPreview } from "./workspace-task-artifact-dialog";
 import { ReportTaskResultDialog } from "./report-task-result-dialog";
 
@@ -35,6 +36,7 @@ export function WorkspaceTasksPanel({ projectId, readOnly }: { projectId: string
   const initialLink = Object.hasOwn(linkLabels, params.get("linkKind") ?? "") && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(params.get("linkId") ?? "") ? { kind: params.get("linkKind") as WorkspaceLink["kind"], id: params.get("linkId")! } : null;
   return <div className="coord-tasks research-tasks" data-no-i18n>
     <WorkspaceHeading title={t("Team tasks")} description={t("Divide work and follow your research progress.")} action={!readOnly && <Button size="sm" onClick={() => open("new")}><Plus className="mr-2 h-4 w-4" />{t("Create task")}</Button>} />
+    {!readOnly && <AssignedScreeningReviews key={projectId} projectId={projectId} />}
     <Suspense fallback={<WorkspaceLoading />}><TaskBoardView projectId={projectId} readOnly={readOnly} onSelect={open} mode={view === "list" ? "list" : "board"} onMode={changeView} /></Suspense>
     {params.get("screeningRound") && <ScreeningAdjudicationDialog key={params.get("screeningRound")} projectId={projectId} roundId={params.get("screeningRound")!} focusSection={params.get("screeningSection") ?? undefined} open onClose={closeScreening} />}
     {selected && <Sheet open onOpenChange={isOpen => { if (!isOpen) close(); }}><SheetContent className="research-task-drawer" closeLabel={t("Close task details")} data-no-i18n><header className="task-drawer-heading"><SheetTitle>{t(selected === "new" ? "New task" : "Task details")}</SheetTitle><SheetDescription>{t("Keep the next step clear for everyone.")}</SheetDescription></header><TaskDetail key={`${selected}:${params.get("parentTask") ?? ""}`} projectId={projectId} selected={selected} readOnly={readOnly} onClose={close} onSaved={id => select(id || null)} onSelect={open} initialStatus={initialStatus} parentTaskId={params.get("parentTask")} initialLink={initialLink} /></SheetContent></Sheet>}

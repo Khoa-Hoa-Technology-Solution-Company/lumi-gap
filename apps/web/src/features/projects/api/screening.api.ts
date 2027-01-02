@@ -1,4 +1,4 @@
-import type { ScreeningLiveEvent, ScreeningAutomaticTask, ScreeningClaimResult, ScreeningClaimNextResult, ScreeningRescreenReasonCategory, ScreeningPhase } from "@trend/shared-types";
+import type { AssignedScreeningReview, ScreeningLiveEvent, ScreeningAutomaticTask, ScreeningClaimResult, ScreeningClaimNextResult, ScreeningRescreenReasonCategory, ScreeningPhase } from "@trend/shared-types";
 import type { ScreeningWorkspaceSummary, ScreeningAdjudicationView, ProjectAnalysisSet, ScreeningBoard, ScreeningRoundView, ScreeningSettings, ScreeningMetrics, ScreeningAiView, ScreeningAuditView, WorkspacePage, WorkspacePerson } from "@trend/shared-types";
 import { api } from "@/services/api-client";
 import { openAuthenticatedSseStream, resolveProjectApiUrl } from "../utils/sse-stream";
@@ -15,6 +15,7 @@ export const screeningApi = {
   requestMoreInfo: (id: string, roundId: string, data: { expectedVersion: number; reason: string; clientKey?: string }) => write(id, `rounds/${roundId}/request-more-info`, typeof data === "object" && data !== null && "clientKey" in data && data.clientKey ? data : { ...data, clientKey: crypto.randomUUID() }),
   automaticTasks: (id: string, params?: Record<string, string | number>) => get<ScreeningAutomaticTask[]>(id, "automatic-tasks", params),
   automaticTasksPage: (id: string, params: Record<string, string | number | undefined>) => get<WorkspacePage<ScreeningAutomaticTask>>(id, "automatic-tasks", params as Record<string, string | number>),
+  assignedReviews: (id: string, page: number) => get<WorkspacePage<AssignedScreeningReview>>(id, "assigned-reviews", { page }),
   resumeFullText: (id: string, roundId: string, data: unknown) => write(id, `rounds/${roundId}/resume-full-text`, data),
   caseAction: (id: string, roundId: string, data: unknown) => write(id, `rounds/${roundId}/adjudication`, data),
   caseSource: async (id: string, roundId: string, fileId: string, caseId?: string) => (await api.get<Blob>(path(id, `rounds/${roundId}/adjudication/sources/${fileId}`), { responseType: "blob", params: { caseId } })).data,

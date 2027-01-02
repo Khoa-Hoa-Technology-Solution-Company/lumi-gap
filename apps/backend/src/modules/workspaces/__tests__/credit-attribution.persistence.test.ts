@@ -18,7 +18,12 @@ import { mentorAccessService } from "../../projects/mentor-access.service.js";
 import { researchIntegrityService } from "../../projects/research-integrity.service.js";
 import { submissionService } from "../../submissions/submission.service.js";
 import { notificationService } from "../../notifications/notification.service.js";
-vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn().mockResolvedValue({}) }, aiJobsQueue: { add: vi.fn().mockResolvedValue({}) }, manuscriptCompileQueue: { add: vi.fn().mockResolvedValue({}) } }));
+vi.mock("../../../infrastructure/queue.js", async importOriginal => ({
+  ...await importOriginal<typeof import("../../../infrastructure/queue.js")>(),
+  notificationQueue: { add: vi.fn().mockResolvedValue({}) },
+  aiJobsQueue: { add: vi.fn().mockResolvedValue({}) },
+  manuscriptCompileQueue: { add: vi.fn().mockResolvedValue({}) },
+}));
 const enabled = process.env.CREDIT_ATTRIBUTION_INTEGRATION === "1";
 if (enabled && new URL(process.env.DATABASE_URL!).pathname !== "/lumigap_credit_attribution_test") throw new Error("Use the dedicated contribution test database");
 describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolated PostgreSQL", () => {
@@ -43,6 +48,158 @@ describe.skipIf(!enabled).sequential("CRediT and snapshot attribution on isolate
     expect(Object.keys(creditRoleMetadata).sort()).toEqual([...creditRoles].sort());expect(new Set(Object.values(creditRoleMetadata).map(role=>role.id)).size).toBe(14);
     expect(creditRoleMetadata.DATA_CURATION.name).toBe("Data curation");expect(escapeCreditLatex("A&B_1%\\input{x}")).toBe("A\\&B\\_1\\%\\textbackslash{}input\\{x\\}");
   });
+  it("links confirmed non-LaTeX work for attribution without changing its approval or author decisions", async () => {
+    const f = await fixture();
+    const earlierSnapshotId = f.snapshot;
+    f.snapshot = (await writing.snapshot(f.project, users[0], f.manuscript, {
+      label: "Current research version", clientKey: randomUUID(), minimumSequences: {},
+    })).id;
+    const analysis = await record(f, users[1], [users[1]], ["FORMAL_ANALYSIS"]);
+    const unrelated = await record(f, users[2], [users[2]], ["METHODOLOGY"]);
+    const draft = await record(f, users[2]);
+    await work.submit(f.project, users[1], analysis.id, analysis.version);
+    await work.review(f.project, users[2], analysis.id, { expectedVersion: analysis.version, decision: "ACCEPT", note: "Verified the analysis and its reported results." });
+    await work.submit(f.project, users[2], unrelated.id, unrelated.version);
+
+    const initial = await view(f);
+    expect(initial.workContributionRecords).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: analysis.id, linked: false, reviewStatus: "CONFIRMED" }),
+      expect.objectContaining({ id: unrelated.id, linked: false, reviewStatus: "PENDING" }),
+    ]));
+    expect(initial.workContributionRecords?.some(row => row.id === draft.id)).toBe(false);
+    expect(initial.detectedContributors.map(person => person.userId)).not.toContain(users[1]);
+    expect((await view(f, users[1])).workContributionRecords).toBeUndefined();
+
+    const payload = { contributionId: analysis.id, expectedVersion: analysis.version };
+    const link = (actorId = users[0], input = payload) =>
+      attribution.linkWorkContribution(f.project, actorId, f.manuscript, f.snapshot, input);
+    await expect(link(users[1])).rejects.toMatchObject({ statusCode: 404 });
+    await expect(link(users[0], { ...payload, expectedVersion: payload.expectedVersion + 1 })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(link(users[0], { ...payload, contributionId: draft.id })).rejects.toMatchObject({ statusCode: 404 });
+    const [updated, retry] = await Promise.all([link(), link()]);
+    expect(retry).toEqual(updated);
+    expect(updated.detectedContributors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ userId: users[1], creditRoles: ["FORMAL_ANALYSIS"], retainedWords: 0, attributionState: "UNREVIEWED" }),
+    ]));
+    expect(updated.detectedContributors.map(person => person.userId)).not.toContain(users[2]);
+    expect(updated.proposedAuthors).toHaveLength(0);
+    expect(updated.decisions).toHaveLength(0);
+    expect(updated.unreviewedContributorIds).toContain(users[1]);
+    expect(await db.researchEvidenceEvent.count({ where: {
+      projectId: f.project, resourceId: f.manuscript, eventType: "MANUSCRIPT_CONTRIBUTION_LINKED",
+    } })).toBe(1);
+    expect(await db.projectContributionProposal.findUniqueOrThrow({ where: { id: analysis.id } })).toMatchObject({
+      version: analysis.version, status: "ACCEPTED", evidenceRefs: [],
+    });
+    expect((await view({ ...f, snapshot: earlierSnapshotId })).detectedContributors.map(person => person.userId)).not.toContain(users[1]);
+
+    const anotherProject = await fixture();
+    await expect(attribution.linkWorkContribution(
+      anotherProject.project, users[0], anotherProject.manuscript, anotherProject.snapshot, payload,
+    )).rejects.toMatchObject({ statusCode: 404 });
+    const secondManuscript = await writing.create(f.project, users[0], { title: "Different paper", template: "BLANK", documentType: "RESEARCH_PAPER", description: "", clientKey: randomUUID() });
+    const secondSnapshot = await writing.snapshot(f.project, users[0], secondManuscript.id, { label: "Another version", clientKey: randomUUID(), minimumSequences: {} });
+    expect((await attribution.getAttributionCheck(f.project, users[0], secondManuscript.id, secondSnapshot.id)).detectedContributors.map(person => person.userId)).not.toContain(users[1]);
+    const next = await writing.snapshot(f.project, users[0], f.manuscript, { label: "Next research version", clientKey: randomUUID(), minimumSequences: {} });
+    const nextRound = { ...f, snapshot: next.id };
+    expect((await view(nextRound)).detectedContributors.find(person => person.userId === users[1])?.creditRoles).toContain("FORMAL_ANALYSIS");
+    await save(nextRound);
+    await expect(attribution.linkWorkContribution(f.project, users[0], f.manuscript, next.id, {
+      contributionId: unrelated.id, expectedVersion: unrelated.version,
+    })).rejects.toMatchObject({ statusCode: 409 });
+  });
+  it.skipIf(!process.env.ATTRIBUTION_WORK_WEB_ORIGIN)("links research work from the pre-submission screen on desktop and mobile", async () => {
+    const web = process.env.ATTRIBUTION_WORK_WEB_ORIGIN!;
+    if (!/^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(web)) throw Error("Use a local web preview");
+    const { chromium, expect: uiExpect } = await import("@playwright/test");
+    const { createApp } = await import("../../../app.js");
+    const f = await fixture();
+    const legacyProjectId = randomUUID().replaceAll("-", "").slice(0, 24);
+    await db.project.update({ where: { id: f.project }, data: { legacyMongoId: legacyProjectId } });
+    const analysis = await record(f, users[1], [users[1]], ["FORMAL_ANALYSIS"]);
+    await work.submit(f.project, users[1], analysis.id, analysis.version);
+    await work.review(f.project, users[2], analysis.id, { expectedVersion: analysis.version, decision: "ACCEPT", note: "The reported analysis is supported by the research record." });
+    const familyId = randomUUID();
+    await db.refreshToken.create({
+      data: { userId: users[0], familyId, tokenHash: hashOpaqueToken(randomUUID()), expiresAt: new Date(Date.now() + 3_600_000) },
+    });
+    const token = tokenService.signAccessToken({ sub: users[0], systemRole: "USER", sessionId: familyId }).token;
+    const browser = await chromium.launch();
+    const server = createApp().listen(0, "127.0.0.1");
+    try {
+      await once(server, "listening");
+      const address = server.address();
+      if (!address || typeof address === "string") throw Error("Missing local API port");
+      const api = `http://127.0.0.1:${address.port}`;
+      for (const width of [1440, 390]) {
+        const context = await browser.newContext({
+          viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: width === 390 ? "dark" : "light",
+        });
+        try {
+          await context.addInitScript(({ userId, accessToken }) => {
+            localStorage.setItem("lumigap.uiLanguage", "vi");
+            localStorage.setItem("trend-auth", JSON.stringify({
+              state: { user: { id: userId, systemRole: "USER", onboarding: { completed: true } },
+                tokens: { accessToken, refreshToken: "isolated-credit-browser" } }, version: 1,
+            }));
+          }, { userId: users[0], accessToken: token });
+          await context.route(`${web}/api/v1/**`, async route => {
+            const source = new URL(route.request().url());
+            if (route.request().headers().accept?.includes("text/event-stream")) {
+              await route.abort();
+              return;
+            }
+            try {
+              await route.fulfill({ response: await route.fetch({ url: `${api}${source.pathname}${source.search}`, timeout: 10_000 }) });
+            } catch {
+              await route.abort().catch(() => {});
+            }
+          });
+          const page = await context.newPage();
+          const failedRequests: string[] = [];
+          page.on("pageerror", error => failedRequests.push(error.message));
+          page.on("response", response => {
+            const path = new URL(response.url()).pathname;
+            if (response.status() >= 400 && path.startsWith("/api/")) failedRequests.push(`${response.status()} ${path}`);
+          });
+          const projectId = width === 390 ? legacyProjectId : f.project;
+          await page.goto(`${web}/projects/${projectId}/manuscripts/${f.manuscript}/integrity?snapshot=${f.snapshot}`, { waitUntil: "domcontentloaded" });
+          const heading = page.locator("summary").filter({ hasText: "Hồ sơ đóng góp nghiên cứu" });
+          try {
+            await heading.click({ timeout: 12_000 });
+          } catch {
+            throw Error(`Attribution view (${width}px) at ${new URL(page.url()).pathname}: ${(await page.locator("body").innerText()).slice(-2400)} ${failedRequests.join(" | ")}`);
+          }
+          const panel = heading.locator("..");
+          await uiExpect(panel.getByText("Research model work", { exact: true })).toBeVisible();
+          await uiExpect(panel.getByText("Đã xác nhận đóng góp", { exact: false })).toBeVisible();
+          await uiExpect(page.locator("html")).toHaveClass(width === 390 ? /\bdark\b/ : /\blight\b/);
+          expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+          const button = panel.getByRole("button", { name: "Liên kết với bản thảo" });
+          await uiExpect(button).toBeEnabled();
+          if (width === 390) {
+            const response = page.waitForResponse(value => value.request().method() === "PUT" && value.url().endsWith("/attribution-work"));
+            await button.click();
+            expect((await response).status()).toBe(200);
+            await uiExpect(panel.getByText("Đã liên kết", { exact: true })).toBeVisible();
+            await uiExpect(panel.getByRole("status")).toHaveText("Đã cập nhật danh sách người đóng góp trong phạm vi.");
+            const updated = await view(f);
+            expect(updated.detectedContributors.find(person => person.userId === users[1])?.creditRoles).toContain("FORMAL_ANALYSIS");
+            expect(updated.proposedAuthors).toHaveLength(0);
+          }
+        } finally {
+          await context.unrouteAll({ behavior: "ignoreErrors" });
+          await context.close();
+        }
+      }
+    } finally {
+      await browser.close();
+      await new Promise<void>((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+        server.closeAllConnections();
+      });
+    }
+  }, 120_000);
   it("records shared work with independent acknowledgement and deduplicated evidence",async()=>{
     const f=await fixture(),task=await db.projectTask.create({data:{projectId:f.project,title:"Model experiment",createdById:users[0],clientKey:randomUUID()}});
     const input={title:"Model experiment record",description:"Implemented the experiment and recorded reproducible results",source:"WORKSPACE" as const,workDate:new Date().toISOString(),participants:[{userId:users[0],roles:["SOFTWARE" as const]},{userId:users[1],roles:["INVESTIGATION" as const]}],evidence:"Experiment report",evidenceRefs:[{kind:"TASK" as const,id:task.id},{kind:"TASK" as const,id:task.id}],clientKey:randomUUID()};

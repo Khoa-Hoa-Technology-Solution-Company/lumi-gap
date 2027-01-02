@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ScreeningPersonalEvaluation, ScreeningWorkspaceSummary } from "@trend/shared-types";
 import { ScreeningTasksPanel } from "../components/screening-tasks-panel";
 import { WorkspaceTasksPanel } from "../components/workspace-tasks";
-const mocks = vi.hoisted(() => ({ workspaceSummary: vi.fn() }));
+const mocks = vi.hoisted(() => ({ workspaceSummary: vi.fn(), assignedReviews: vi.fn() }));
 vi.mock("../api/screening.api", () => ({ screeningApi: mocks }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "reviewer" } }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "vi", t: (key: string) => key }) }));
@@ -30,6 +30,7 @@ async function render(url = "/projects/project?tab=tasks", full = false) {
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mocks.workspaceSummary.mockResolvedValue(summary);
+  mocks.assignedReviews.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 5, hasNext: false });
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });

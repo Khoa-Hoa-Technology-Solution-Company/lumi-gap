@@ -16,7 +16,8 @@ vi.mock("../hooks/use-mentored-projects", () => ({ useMentoredProjects: () => ({
 
 const mocks = vi.hoisted(() => ({ projects: vi.fn(), project: vi.fn(), mentorEntry: vi.fn(), invitations: vi.fn(), invitationStatus: vi.fn(), respond: vi.fn(), user: { id: "me", systemRole: "USER", emailVerifiedAt: "2026-01-01" } as { id: string; systemRole: string; emailVerifiedAt: string; academicRole?: string } | null }));
 vi.mock("../hooks/use-mentor-project-entry", () => ({ useProjectMentorFallback: mocks.mentorEntry }));
-vi.mock("../hooks/use-project-team-chat-unread", () => ({ useProjectChatUnread: () => ({ teamUnreadCount: 0, mentorUnreadCount: 0, totalUnreadCount: 0, hasTeamUnread: false, hasMentorUnread: false, hasUnread: false, isLoading: false }) }));
+const attention = vi.hoisted(() => ({ count: 0, markSeen: vi.fn() }));
+vi.mock("../hooks/use-project-team-chat-unread", () => ({ useProjectChatUnread: () => ({ teamUnreadCount: 0, mentorUnreadCount: 0, supportAttentionCount: attention.count, markSupportAttentionSeen: attention.markSeen, totalUnreadCount: 0, hasTeamUnread: false, hasMentorUnread: false, hasUnread: false, isLoading: false }) }));
 vi.mock("@/i18n", () => ({ useI18n: () => ({ language: "en", t: (key: string, values?: Record<string, string | number>) => key.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? "")) }) }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (selector: (state: { user: typeof mocks.user }) => unknown) => selector({ user: mocks.user }) }));
 vi.mock("../hooks/use-projects", () => ({
@@ -55,6 +56,7 @@ async function fillSearch(value: string) {
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  attention.count = 0;
   window.localStorage.clear();
   mocks.user = { id: "me", systemRole: "USER", emailVerifiedAt: "2026-01-01" };
   mocks.projects.mockReturnValue({ data: [owned, shared, archived], isLoading: false, isFetching: false, isError: false });
@@ -86,6 +88,20 @@ it("keeps an explicit directory visit on the list even with a saved workspace an
   expect([...container.querySelectorAll(".project-browser-panel .project-directory-title")].map(link => link.textContent)).toEqual([owned.title]);
   expect(container.querySelector<HTMLDetailsElement>(".coord-project-picker")?.open).toBe(false);
   expect(readLastVisitedProject("me")).toEqual({ projectId: "owned", tab: "tasks" });
+});
+
+it("shows pending mentor work in the project navigation and opens the proposals section", async () => {
+  attention.count = 2;
+  await render("/projects/owned?tab=tasks");
+  const badge = container.querySelector('[data-testid="project-nav-support-attention"]');
+  expect(badge?.textContent).toBe("2");
+  expect(attention.markSeen).not.toHaveBeenCalled();
+  await act(async () => badge!.closest("button")!.click());
+  const path = new URL(container.querySelector("output")!.textContent!, "http://localhost");
+  expect(path.searchParams.get("tab")).toBe("support");
+  expect(path.searchParams.get("view")).toBe("mentors");
+  expect(path.searchParams.get("guidanceSection")).toBe("proposals");
+  expect(attention.markSeen).toHaveBeenCalled();
 });
 
 it("opens empty trash from the switcher after automatically selecting a project", async () => {

@@ -10,6 +10,7 @@ import { WorkspaceTasksPanel } from "../components/workspace-tasks";
 const mocks = vi.hoisted(() => ({
   workspaceSummary: vi.fn(),
   automaticTasksPage: vi.fn(),
+  assignedReviews: vi.fn(),
   taskBoard: vi.fn(),
   tasks: vi.fn(),
   milestones: vi.fn(),
@@ -137,6 +138,7 @@ describe("Smart Completed-Task Management (Jira/Linear inspired)", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.resetAllMocks();
     mocks.workspaceSummary.mockResolvedValue(baseSummary);
+    mocks.assignedReviews.mockResolvedValue(empty);
     mocks.automaticTasksPage.mockResolvedValue(empty);
     mocks.milestones.mockResolvedValue(empty);
     mocks.people.mockResolvedValue(empty);
@@ -275,7 +277,7 @@ describe("Smart Completed-Task Management (Jira/Linear inspired)", () => {
     expect(doneColumn.querySelector(".task-view-all-completed-btn")).not.toBeNull();
   });
 
-  it("combines manual and screening DONE tasks into a shared 5-card preview sorted newest first", async () => {
+  it("excludes completed screening obligations from the shared DONE column while showing only team tasks", async () => {
     const manualNewer = makeManualTask("m-new", "Manual Newer", "DONE", new Date(Date.now() - 1000).toISOString());
     const manualOlder = makeManualTask("m-old", "Manual Older", "DONE", new Date(Date.now() - 50000).toISOString());
     const screeningNewest = makeObligation("s-newest", "DONE", new Date().toISOString());
@@ -284,6 +286,7 @@ describe("Smart Completed-Task Management (Jira/Linear inspired)", () => {
     mocks.workspaceSummary.mockResolvedValue({
       ...baseSummary,
       automaticTasks: [screeningNewest, screeningOldest],
+      automaticDoneTotal: 2,
     });
 
     mocks.taskBoard.mockResolvedValue({
@@ -298,20 +301,16 @@ describe("Smart Completed-Task Management (Jira/Linear inspired)", () => {
 
     await render();
     const doneColumn = container.querySelector('.task-column[data-status="DONE"]')!;
-    // Total is 2 manual + 2 screening = 4
-    expect(doneColumn.querySelector(".task-column-count")?.textContent).toBe("4");
+    expect(doneColumn.querySelector(".task-column-count")?.textContent).toBe("2");
     const cards = doneColumn.querySelectorAll(".task-card");
-    expect(cards).toHaveLength(4);
+    expect(cards).toHaveLength(2);
 
-    // Order should be newest first: screeningNewest, manualNewer, manualOlder, screeningOldest
     const titles = [...cards].map(c => c.querySelector(".task-card-title")?.textContent);
-    expect(titles[0]).toBe("Screening Paper s-newest");
-    expect(titles[1]).toBe("Manual Newer");
-    expect(titles[2]).toBe("Manual Older");
-    expect(titles[3]).toBe("Screening Paper s-oldest");
+    expect(titles).toEqual(["Manual Newer", "Manual Older"]);
+    expect(doneColumn.querySelector(".task-done-breakdown")).toBeNull();
   });
 
-  it("never counts EXPIRED, CANCELLED or REPLACED screening obligations as completed", async () => {
+  it("never counts DONE, EXPIRED, CANCELLED or REPLACED screening obligations in the shared DONE column", async () => {
     const doneObligation = makeObligation("s-done", "DONE");
     const expiredObligation = makeObligation("s-expired", "EXPIRED");
     const cancelledObligation = makeObligation("s-cancelled", "CANCELLED");
@@ -334,10 +333,9 @@ describe("Smart Completed-Task Management (Jira/Linear inspired)", () => {
 
     await render();
     const doneColumn = container.querySelector('.task-column[data-status="DONE"]')!;
-    // Only the DONE obligation is counted in DONE column
-    expect(doneColumn.querySelector(".task-column-count")?.textContent).toBe("1");
-    expect(doneColumn.querySelectorAll(".task-card")).toHaveLength(1);
-    expect(doneColumn.textContent).toContain("Screening Paper s-done");
+    expect(doneColumn.querySelector(".task-column-count")?.textContent).toBe("0");
+    expect(doneColumn.querySelectorAll(".task-card")).toHaveLength(0);
+    expect(doneColumn.textContent).not.toContain("Screening Paper s-done");
     expect(doneColumn.textContent).not.toContain("Screening Paper s-expired");
   });
 
@@ -390,61 +388,7 @@ describe("Smart Completed-Task Management (Jira/Linear inspired)", () => {
     expect(container.querySelector(".task-board")).not.toBeNull();
   });
 
-  it("handles 3 manual DONE and 25 screening DONE: total 28, capped at 5 newest, with breakdown", async () => {
-    // 3 manual tasks completed today
-    const manualTasks = [
-      makeManualTask("m-1", "Manual Analysis 1", "DONE", new Date(Date.now() - 1000).toISOString()),
-      makeManualTask("m-2", "Manual Analysis 2", "DONE", new Date(Date.now() - 3000).toISOString()),
-      makeManualTask("m-3", "Manual Analysis 3", "DONE", new Date(Date.now() - 5000).toISOString()),
-    ];
-
-    // 25 screening obligations completed today
-    const screeningObligations = Array.from({ length: 25 }, (_, i) =>
-      makeObligation(`s-${i + 1}`, "DONE", new Date(Date.now() - (i + 1) * 2000).toISOString())
-    );
-
-    mocks.workspaceSummary.mockResolvedValue({
-      ...baseSummary,
-      // Bounded preview query sends top 5 items and total count from server
-      automaticTasks: screeningObligations.slice(0, 5),
-      automaticDoneTotal: 25,
-    });
-
-    mocks.taskBoard.mockResolvedValue({
-      boardVersion: 1,
-      columns: {
-        TODO: empty,
-        IN_PROGRESS: empty,
-        BLOCKED: empty,
-        DONE: { items: manualTasks, total: 3, page: 1, pageSize: 5, hasNext: false },
-      },
-    });
-
-    await render();
-    const doneColumn = container.querySelector('.task-column[data-status="DONE"]')!;
-    expect(doneColumn).not.toBeNull();
-
-    // Total header is exactly 28 (3 manual + 25 screening)
-    expect(doneColumn.querySelector(".task-column-count")?.textContent).toBe("28");
-
-    // Renders exactly 5 cards (capped)
-    const cards = doneColumn.querySelectorAll(".task-card");
-    expect(cards).toHaveLength(5);
-
-    // Footer shows "Showing 5 of 28 completed tasks"
-    expect(doneColumn.querySelector(".task-done-column-footer")?.textContent).toContain("Showing 5 of 28 completed tasks");
-
-    // Footer shows breakdown distinguishing project tasks vs screening tasks
-    const breakdown = doneColumn.querySelector(".task-done-breakdown");
-    expect(breakdown).not.toBeNull();
-    expect(breakdown?.textContent).toContain("3 project tasks");
-    expect(breakdown?.textContent).toContain("25 my screening tasks");
-
-    // Toolbar total count must match the exact sum of the 4 columns (no 9 vs 28 contradiction)
-    expect(container.querySelector(".task-result-count")?.textContent).toBe("28 tasks");
-  });
-
-  it("keeps toolbar count and column counts consistent across active + completed tasks and source filters", async () => {
+  it("keeps toolbar count and column counts strictly scoped to shared project tasks even when screening obligations exist", async () => {
     const todoTask = makeManualTask("m-todo", "Active Manual Task", "TODO");
     const doneTask = makeManualTask("m-done", "Done Manual Task", "DONE");
     const activeScreening = makeObligation("s-active", "TODO", null);
@@ -457,32 +401,34 @@ describe("Smart Completed-Task Management (Jira/Linear inspired)", () => {
       automaticTasks: [activeScreening, ...doneScreeningPreview],
       automaticDoneTotal: 28,
     });
-    mocks.taskBoard.mockResolvedValue({
+    mocks.taskBoard.mockImplementation(async (_projectId, query) => ({
       boardVersion: 2,
       columns: {
-        TODO: { ...empty, items: [todoTask], total: 1 },
+        TODO: query.mentorProposed ? empty : { ...empty, items: [todoTask], total: 1 },
         IN_PROGRESS: empty,
         BLOCKED: empty,
         DONE: { ...empty, items: [doneTask], total: 1 },
       },
-    });
+    }));
 
     await render();
-    // TODO: 1 manual + 1 active screening = 2; DONE: 1 manual + 28 screening = 29; total = 31
-    expect(container.querySelector('.task-column[data-status="TODO"] .task-column-count')?.textContent).toBe("2");
-    expect(container.querySelector('.task-column[data-status="DONE"] .task-column-count')?.textContent).toBe("29");
-    expect(container.querySelector(".task-result-count")?.textContent).toBe("31 tasks");
-
-    // Switching source filter to MANUAL must exclude screening counts from both DONE column and toolbar total
-    const sourceSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Nguồn công việc"]')!;
-    await act(async () => {
-      sourceSelect.value = "MANUAL";
-      sourceSelect.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await settle();
+    // Only shared team tasks are counted on the board (1 TODO + 1 DONE = 2)
     expect(container.querySelector('.task-column[data-status="TODO"] .task-column-count')?.textContent).toBe("1");
     expect(container.querySelector('.task-column[data-status="DONE"] .task-column-count')?.textContent).toBe("1");
     expect(container.querySelector(".task-result-count")?.textContent).toBe("2 tasks");
+    expect(container.querySelector("[data-screening-shortcut]")).toBeNull();
+    expect(mocks.workspaceSummary).not.toHaveBeenCalled();
+
+    // Switching source filter to MENTOR passes mentorProposed="1" and updates counts cleanly
+    const sourceSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Task source"]')!;
+    await act(async () => {
+      sourceSelect.value = "MENTOR";
+      sourceSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(container.querySelector('.task-column[data-status="TODO"] .task-column-count')?.textContent).toBe("0");
+    expect(container.querySelector('.task-column[data-status="DONE"] .task-column-count')?.textContent).toBe("1");
+    expect(container.querySelector(".task-result-count")?.textContent).toBe("1 tasks");
   });
 
   it("sorts deterministically by unique ID when completion timestamps are identical", async () => {
@@ -508,63 +454,40 @@ describe("Smart Completed-Task Management (Jira/Linear inspired)", () => {
     expect(titles).toEqual(["Task ZZZ", "Task AAA"]);
   });
 
-  it("uses real server-side pagination for screening obligations and manual tasks in List View", async () => {
-    const manualTasksPage1 = [makeManualTask("m-1", "Manual Task Page 1", "DONE")];
-    const screeningPage1Items = Array.from({ length: 20 }, (_, i) =>
-      makeObligation(`s-${i + 1}`, "DONE", new Date(Date.now() - (i + 1) * 1000).toISOString())
+  it("uses server-side pagination for completed team tasks in List View without querying screening obligations", async () => {
+    const manualTasksPage1 = Array.from({ length: 20 }, (_, i) =>
+      makeManualTask(`m-${i + 1}`, `Manual Task ${i + 1}`, "DONE", new Date(Date.now() - (i + 1) * 1000).toISOString())
     );
-    const screeningPage2Items = Array.from({ length: 5 }, (_, i) =>
-      makeObligation(`s-${i + 21}`, "DONE", new Date(Date.now() - (i + 21) * 1000).toISOString())
+    const manualTasksPage2 = Array.from({ length: 5 }, (_, i) =>
+      makeManualTask(`m-${i + 21}`, `Manual Task ${i + 21}`, "DONE", new Date(Date.now() - (i + 21) * 1000).toISOString())
     );
-
-    mocks.workspaceSummary.mockResolvedValue({
-      ...baseSummary,
-      automaticTasks: screeningPage1Items.slice(0, 5),
-      automaticDoneTotal: 25,
-    });
 
     mocks.tasks.mockImplementation((_projectId, query) => {
       if (query.page === 2) {
-        return Promise.resolve({ items: [], total: 1, page: 2, pageSize: 20, hasNext: false });
+        return Promise.resolve({ items: manualTasksPage2, total: 25, page: 2, pageSize: 20, hasNext: false });
       }
-      return Promise.resolve({ items: manualTasksPage1, total: 1, page: 1, pageSize: 20, hasNext: false });
-    });
-
-    mocks.automaticTasksPage.mockImplementation((_projectId, query) => {
-      if (query.page === 2) {
-        return Promise.resolve({ items: screeningPage2Items, total: 25, page: 2, pageSize: 20, hasNext: false });
-      }
-      return Promise.resolve({ items: screeningPage1Items, total: 25, page: 1, pageSize: 20, hasNext: true });
+      return Promise.resolve({ items: manualTasksPage1, total: 25, page: 1, pageSize: 20, hasNext: true });
     });
 
     await render("/projects/project?tab=tasks&view=list&taskStatus=DONE");
 
-    // Verify initial call to automaticTasksPage with page 1
-    expect(mocks.automaticTasksPage).toHaveBeenCalledWith("project", expect.objectContaining({ page: 1, pageSize: 20, status: "DONE" }));
+    expect(mocks.automaticTasksPage).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Manual Task 1");
+    expect(container.textContent).toContain("Manual Task 20");
+    expect(container.textContent).not.toContain("Manual Task 21");
 
-    // Page 1 contains items from screeningPage1Items
-    expect(container.textContent).toContain("Screening Paper s-1");
-    expect(container.textContent).toContain("Screening Paper s-20");
-    expect(container.textContent).not.toContain("Screening Paper s-21");
-
-    // Pagination button for Next page should be present and enabled
     const nextBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!;
     expect(nextBtn).not.toBeNull();
     expect(nextBtn.disabled).toBe(false);
 
-    // Click Next page
     await act(async () => {
       nextBtn.click();
     });
     await settle();
 
-    // Verify call to automaticTasksPage and tasks with page 2
-    expect(mocks.automaticTasksPage).toHaveBeenCalledWith("project", expect.objectContaining({ page: 2, pageSize: 20, status: "DONE" }));
     expect(mocks.tasks).toHaveBeenCalledWith("project", expect.objectContaining({ page: 2, status: "DONE" }));
-
-    // Page 2 displays s-21 and not s-1
-    expect(container.textContent).toContain("Screening Paper s-21");
-    expect(container.textContent).not.toContain("Screening Paper s-1");
+    expect(container.textContent).toContain("Manual Task 21");
+    expect(container.textContent).not.toContain("Manual Task 1");
   });
 
   it("handles legacy manual tasks missing completedAt without falsely showing them in 14-day preview", async () => {

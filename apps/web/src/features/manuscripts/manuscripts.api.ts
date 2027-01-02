@@ -128,6 +128,10 @@ export const manuscriptsApi = {
   viewSnapshot: async (project: string, id: string, snapshotId: string, signal?: AbortSignal) => (await api.get<{ data: ManuscriptSnapshot }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}`, { signal, timeout: 20000 })).data.data,
   restore: async (project: string, id: string, snapshotId: string, title: string, clientKey: string) => (await api.post<{ data: ManuscriptSummary }>(`${root(project, id)}/snapshots/${snapshotId}/restore`, { title, clientKey })).data.data,
   attributionCheck: async (project: string, id: string, snapshotId: string, checkId?: string) => (await api.get<{ data: import("@trend/shared-types").ManuscriptAttributionCheckView }>(`${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/attribution-check`, { params: checkId ? { checkId } : undefined })).data.data,
+  linkAttributionWork: async (project: string, id: string, snapshotId: string, contributionId: string, expectedVersion: number) =>
+    (await api.put<{ data: import("@trend/shared-types").ManuscriptAttributionCheckView }>(
+      `${root(project, id)}/snapshots/${encodeURIComponent(snapshotId)}/attribution-work`, { contributionId, expectedVersion },
+    )).data.data,
   reopenAttribution: async (project: string, id: string, checkId: string) =>
     (await api.post<{ data: { manuscriptId: string; snapshotId: string } }>(
       `${root(project, id)}/attribution-checks/${encodeURIComponent(checkId)}/reopen`,

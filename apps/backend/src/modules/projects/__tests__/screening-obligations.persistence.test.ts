@@ -5,7 +5,9 @@ import { createProjectFixture } from "../../../test-utils/project-fixture.js";
 import { screeningService as screening } from "../screening.service.js";
 import { screeningCaseService as cases } from "../screening-case.service.js";
 import { screeningObligationsService as tasks } from "../screening-obligations.js";
+import { listAssignedScreeningReviews } from "../screening-assigned-reviews.js";
 import { projectTasksService as manual } from "../project-tasks.service.js";
+import { taskBoardQuerySchema } from "../dto/project-workspace.schema.js";
 import type { ScreeningChoice } from "@trend/shared-types";
 
 vi.mock("../../../infrastructure/queue.js", () => ({ notificationQueue: { add: vi.fn().mockResolvedValue({}) } }));
@@ -72,6 +74,46 @@ describe.skipIf(!enabled).sequential("automatic Screening obligation ledger", ()
     expect((await screening.workspaceSummary(f.id, a)).myEvaluations?.[0]).toMatchObject({ myDecision: "INCLUDE", groupStatus: "WAITING_REVIEWER" });
     expect(await db.screeningObligation.count({ where: { projectId: f.id, actionType: "REVIEW", assigneeId: a } })).toBe(1);
     expect((await db.screeningObligationEvent.findMany({ where: { obligationId: first.id }, orderBy: { createdAt: "asc" } })).map(event => event.status)).toEqual(["TODO", "DONE"]);
+  });
+
+  it("shows the leader's direct assignments to the team without duplicating self-claimed reviews", async () => {
+    const f = await fixture(false);
+    await screening.claim(f.id, a, f.roundId, { clientKey: key() });
+    const dueAt = new Date(Date.now() + 24 * 3600_000).toISOString();
+    await screening.assign(f.id, owner, { roundIds: [f.roundId], reviewerIds: [b], mode: "ADD", dueAt, clientKey: key() });
+
+    const page = await listAssignedScreeningReviews(f.id, a, 1);
+    expect(page).toMatchObject({
+      total: 1,
+      items: [{ paperId: f.paperId, roundId: f.roundId, assigneeName: "Task reviewer B", dueAt }],
+    });
+    expect((await listAssignedScreeningReviews(f.id, owner, 1)).items).toEqual(page.items);
+    expect((await active(f, a))[0]).toMatchObject({ actionType: "REVIEW", status: "TODO" });
+    expect((await manual.board(f.id, owner, taskBoardQuerySchema.parse({}))).columns.TODO.total).toBe(0);
+
+    const assignmentTask = (await active(f, b))[0];
+    expect(assignmentTask).toMatchObject({ actionType: "REVIEW", status: "TODO" });
+    await screening.claim(f.id, b, f.roundId, { clientKey: key() });
+    expect(await active(f, b)).toEqual([assignmentTask]);
+    expect((await listAssignedScreeningReviews(f.id, owner, 1)).items).toEqual(page.items);
+
+    await screening.release(f.id, b, f.roundId, { clientKey: key() });
+    await screening.claim(f.id, b, f.roundId, { clientKey: key() });
+    expect((await listAssignedScreeningReviews(f.id, owner, 1)).items).toEqual([]);
+  });
+
+  it("stops showing submitted or expired leader assignments while preserving their screening history", async () => {
+    const f = await fixture();
+    expect((await listAssignedScreeningReviews(f.id, owner, 1)).total).toBe(2);
+    await vote(f, a, "INCLUDE");
+    expect((await listAssignedScreeningReviews(f.id, b, 1)).items).toMatchObject([{ assigneeName: "Task reviewer B" }]);
+
+    await db.screeningAssignment.update({
+      where: { roundId_reviewerId: { roundId: f.roundId, reviewerId: b } },
+      data: { dueAt: new Date(Date.now() - 13 * 3600_000) },
+    });
+    expect((await listAssignedScreeningReviews(f.id, owner, 1)).items).toEqual([]);
+    expect((await tasks.list(f.id, a)).some(task => task.status === "DONE")).toBe(true);
   });
   it("backfills a pre-existing ballot using its recorded submission time", async () => {
     const f = await fixture(); await vote(f, a, "INCLUDE");

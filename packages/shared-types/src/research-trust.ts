@@ -552,6 +552,16 @@ export interface DetectedScopeContributor {
   attributionState: "AUTHOR" | "ACKNOWLEDGED" | "JUSTIFIED_NON_AUTHOR" | "UNREVIEWED";
 }
 
+export interface ManuscriptAttributionWorkRecord {
+  id: string;
+  version: number;
+  title: string;
+  workDate: string;
+  reviewStatus: "CONFIRMED" | "SELF_RECORDED" | "PENDING";
+  linked: boolean;
+  participants: { userId: string; name: string; creditRoles: CreditRole[] }[];
+}
+
 export type ManuscriptAttributionStatus =
   | "UNINITIALIZED"
   | "PENDING_CONFIRMATION"
@@ -618,6 +628,7 @@ export interface ManuscriptAttributionCheckView {
   acknowledgementText: string;
   omittedContributors: ReviewedNonAuthorJustification[];
   detectedContributors: DetectedScopeContributor[];
+  workContributionRecords?: ManuscriptAttributionWorkRecord[];
   /** Other current/former project members and advisors not yet detected on this manuscript's source files. */
   eligibleProjectParticipants?: DetectedScopeContributor[];
   decisions: ManuscriptAttributionDecisionView[];
