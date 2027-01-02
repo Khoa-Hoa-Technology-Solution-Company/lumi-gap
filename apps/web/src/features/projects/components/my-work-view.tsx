@@ -1,7 +1,7 @@
 import { useI18n } from "@/i18n";
 import { useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, BookOpen, CheckCircle2, FileText, Library, RotateCcw, Search } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, FileText, Library, Search } from "lucide-react";
 import { toast } from "sonner";
 import type { ScreeningEvaluationStatus, ScreeningClaimNextResult } from "@trend/shared-types";
 import { useResearchResource } from "../hooks/use-project-research";
@@ -101,11 +101,6 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenAnalysis, o
     count: cat.value === "ALL" ? tasks.length : tasks.filter(cat.match).length,
   }));
 
-  const pendingProposals = summary.pendingRescreenProposals ?? [];
-  const filteredProposals = pendingProposals.filter(
-    p => matches(p.paperTitle || "") || matches(p.proposedByName) || matches(p.reason),
-  );
-  const todoTotal = tasks.length + pendingProposals.length;
   const activeTodoCategory = todoCategories.find(c => c.value === taskFilter) ?? todoCategories[0]!;
   const filteredTasks = tasks.filter(t => matches(t.title) && activeTodoCategory.match(t));
   const filteredEvaluations = evaluations.filter(([e]) => matches(e!.title) && (statusFilter === "ALL" || e!.groupStatus === statusFilter));
@@ -115,7 +110,7 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenAnalysis, o
   const evaluatedSequence = filteredEvaluations.map(([e]) => ({ paperId: e!.paperId, roundId: e!.roundId, section: e!.groupStatus === "WAITING_REVIEWER" ? "review" : "history" }));
 
   const tabs = [
-    { value: "TODO", label: t("Cần xử lý"), count: todoTotal },
+    { value: "TODO", label: t("Cần xử lý"), count: tasks.length },
     { value: "REVIEWED", label: t(completedReviewsLabel), count: evaluations.length },
     { value: "ACCEPTED", label: t("Bài được chấp nhận"), count: acceptedPapers.length },
   ] as const;
@@ -149,7 +144,7 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenAnalysis, o
           <p>{t("Use these papers for analysis, synthesis, and writing.")}</p>
         </div>
       ) : (
-        <p>{activeTab === "TODO" ? t("Tasks awaiting your review: {{count}}", { count: todoTotal }) : t("Includes your submitted votes awaiting a peer review or with a final decision.")}</p>
+        <p>{activeTab === "TODO" ? t("Tasks awaiting your review: {{count}}", { count: tasks.length }) : t("Includes your submitted votes awaiting a peer review or with a final decision.")}</p>
       )}
       <div className="screening-my-work-controls">
         {activeTab === "REVIEWED" && <select aria-label={t("Trạng thái kết quả nhóm")} value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
@@ -185,65 +180,32 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenAnalysis, o
 
     <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${activeTab}`} className="min-w-0">
       {activeTab === "TODO" ? <section aria-label={t("Cần tôi giải quyết")} className="space-y-3">
-        {taskFilter === "ALL" && filteredProposals.length > 0 && (
+        {summary.pendingRescreenProposals && summary.pendingRescreenProposals.length > 0 && (
           <div
-            role="region"
+            role="status"
             aria-label={t("Pending rescreening proposals")}
-            className="overflow-hidden rounded-lg border border-border border-l-[3px] border-l-amber-500 bg-card"
+            className="rounded-lg border border-amber-500/35 bg-amber-500/[0.06] p-3.5 space-y-2 text-xs"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/25 px-4 py-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                <RotateCcw size={13} className="shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                <span>
-                  {t("Rescreening proposals awaiting approval: {{count}}", { count: filteredProposals.length })}
-                </span>
-              </div>
-              <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                {t("Pending approval")}
-              </span>
-            </div>
-            <ul className="divide-y divide-border/70">
-              {filteredProposals.map(proposal => (
-                <li
-                  key={proposal.id}
-                  className="flex flex-col gap-2.5 px-4 py-3 transition-colors hover:bg-muted/25 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <button
-                      type="button"
-                      className="block max-w-full truncate text-left text-sm font-medium text-foreground transition-colors hover:text-primary"
-                      onClick={() => onOpenPaper(proposal.paperId, { roundId: proposal.roundId, section: "review" })}
-                    >
-                      {proposal.paperTitle || t("Bài báo")}
-                    </button>
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground/80">{proposal.proposedByName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="min-w-0 truncate">{proposal.reason}</span>
-                      {proposal.proposedAt && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <time dateTime={proposal.proposedAt} className="shrink-0 tabular-nums text-[11px]">
-                            {new Date(proposal.proposedAt).toLocaleString(language === "vi" ? "vi-VN" : "en-US", {
-                              day: "2-digit",
-                              month: "2-digit",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </time>
-                        </>
-                      )}
-                    </div>
+            <p className="font-semibold text-foreground">
+              {t("Rescreening proposals awaiting approval: {{count}}", { count: summary.pendingRescreenProposals.length })}
+            </p>
+            <ul className="space-y-1.5">
+              {summary.pendingRescreenProposals.map(proposal => (
+                <li key={proposal.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-background/80 px-2.5 py-2">
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground truncate">{proposal.paperTitle || t("Bài báo")}</p>
+                    <p className="text-muted-foreground line-clamp-1">
+                      {proposal.proposedByName}: {proposal.reason}
+                    </p>
                   </div>
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-8 shrink-0 gap-1.5 self-start px-3 text-xs sm:self-center"
+                    className="h-7 shrink-0 text-xs"
                     onClick={() => onOpenPaper(proposal.paperId, { roundId: proposal.roundId, section: "review" })}
                   >
-                    <span>{t("Review proposal")}</span>
-                    <ArrowRight size={13} aria-hidden="true" />
+                    {t("Review proposal")}
                   </Button>
                 </li>
               ))}
@@ -257,7 +219,7 @@ export function MyWorkView({ projectId, readOnly, onOpenPaper, onOpenAnalysis, o
         )}
         {filteredTasks.map(task => <ScreeningTaskCard key={task.roundId} projectId={projectId} summary={summary} task={task} now={now} readOnly={readOnly}
           onOpen={() => openTask(task)} />)}
-        {filteredTasks.length === 0 && (taskFilter !== "ALL" || filteredProposals.length === 0) && <div className="py-10 text-center">
+        {filteredTasks.length === 0 && <div className="py-10 text-center">
           <FileText size={28} aria-hidden="true" className="mx-auto mb-3 text-muted-foreground" />
           <h3 className="text-sm font-semibold">{q || taskFilter !== "ALL" ? t("Không tìm thấy bài phù hợp") : t("Bạn không còn việc cần xử lý")}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{q || taskFilter !== "ALL" ? t("Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.") : t("Papers with a final result appear under {{section}}.", { section: t(completedReviewsLabel) })}</p>

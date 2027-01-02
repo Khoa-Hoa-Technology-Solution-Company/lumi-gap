@@ -346,7 +346,7 @@ export interface AcceptMentorTaskProposalInput {
   priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
   milestoneId?: string | null;
   existingTaskId?: string;
-  response?: string;
+  response: string;
 }
 export interface AcceptMentorTaskProposalResult {
   feedbackId: string;

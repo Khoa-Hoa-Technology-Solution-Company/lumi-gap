@@ -561,26 +561,6 @@ export class ProjectService {
       const now = new Date();
       const next = await tx.project.update({ where: { id: row.id }, data: { status: "ARCHIVED", archivedAt: now, mentorshipDiscovery: "CLOSED", version: { increment: 1 } } });
       await tx.projectInvitation.updateMany({ where: { projectId: row.id, status: "PENDING" }, data: { status: "CANCELLED", respondedAt: now } });
-      await tx.mentorshipRequest.updateMany({ where: { projectId: row.id, status: "PENDING" }, data: { status: "CANCELED_BY_PROJECT", respondedAt: now } });
-      const activeMentors = await tx.mentorRelationship.findMany({
-        where: { projectId: row.id, status: "ACTIVE" },
-        select: { mentorUserId: true },
-      });
-      for (const mentorUserId of [...new Set(activeMentors.map(r => r.mentorUserId))]) {
-        if (mentorUserId === actor.id) continue;
-        await notificationService.create(
-          {
-            userId: mentorUserId,
-            type: "PROJECT_COMPLETED",
-            ...notificationText("mentorship.project_closed_slot_released", { project: project.title, status: "ARCHIVED" }),
-            targetKind: "project",
-            targetId: row.id,
-            eventKey: `MENTOR_PROJ_ARCHIVED:${row.id}:${now.toISOString()}:${mentorUserId}`,
-            emailStatus: "SKIPPED",
-          },
-          tx,
-        );
-      }
       await tx.projectActivity.create({ data: { projectId: row.id, actorId: actor.id, type: "PROJECT_ARCHIVED", metadata: { previousStatus: project.status } } });
       return next;
     });

@@ -1476,7 +1476,8 @@ export const manuscriptAttributionService = {
       const compiled = await tx.manuscriptCompilation.findFirst({ where: { snapshotId, status: "SUCCESS" }, orderBy: { completedAt: "desc" }, select: { id: true, pdfData: true } });
       if (!compiled?.pdfData) throw AppError.notFound("Ask the team to compile this exact snapshot before opening its review PDF.");
       await researchLedgerService.record({ tx, projectId, actorId, eventType: "ATTRIBUTION_REVIEW_PDF_READ", resourceKind: "MANUSCRIPT_COMPILATION", resourceId: compiled.id, checksumSha256: state.snapshot.checksum, visibility: "PROJECT_TEAM", retentionClass: "SECURITY_AUDIT", metadata: { manuscriptId, snapshotId } });
-      if (!state.readyForInternalSubmission && !state.soloExportEligible) {
+      const exemptDoc = state.draft.documentType === "PRESENTATION" || state.draft.documentType === "RESEARCH_PROPOSAL";
+      if (!state.readyForInternalSubmission && !state.soloExportEligible && !exemptDoc) {
         const stamped = await stampUnverifiedDraftPdf(compiled.pdfData, state.snapshot.sourceVersion);
         return stamped.bytes;
       }

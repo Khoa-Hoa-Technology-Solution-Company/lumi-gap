@@ -8,23 +8,11 @@ import { CollaborativeLibrary } from "../components/collaborative-library";
 import { ScreeningWorkspace } from "../components/screening-workspace";
 import { ResearchLiterature } from "../components/research-literature";
 import { ScreeningSettingsForm } from "../components/screening-management";
-import { canLeaveWorkspace } from "../components/workspace-common";
 import { OwnerActions } from "../components/screening-round";
 import { ReadingPaperModal } from "../components/reading-paper-modal";
 import type { ScreeningBoard, ScreeningRoundView } from "@trend/shared-types";
 const mocks = vi.hoisted(() => ({ resumeFullText: vi.fn(), begin: vi.fn(), advanceConservatively: vi.fn(), requestAdjudication: vi.fn(), board: vi.fn(), rounds: vi.fn(), detail: vi.fn(), history: vi.fn(), ai: vi.fn(), action: vi.fn(), start: vi.fn(), assign: vi.fn(), configure: vi.fn(), analytics: vi.fn(), requestAi: vi.fn(), proposal: vi.fn(), confirm: vi.fn(), workspaceSummary: vi.fn(), claim: vi.fn(), release: vi.fn(), extend: vi.fn(), claimNext: vi.fn(), updateDiscoveryGoal: vi.fn() }));
 vi.mock("../api/screening.api", () => ({ screeningApi: mocks }));
-vi.mock("../api/mentor-access.api", () => ({
-  mentorAccessApi: {
-    paperShares: async () => ({ items: [], page: 1, pageSize: 20, total: 0, hasNext: false }),
-    workspace: async () => ({ policies: [], total: 0, page: 1, pageSize: 20, hasNext: false, canManage: false, readOnly: false, viewerId: "actor", projectId: "p", title: "" }),
-  },
-}));
-vi.mock("../api/contributions.api", () => ({
-  contributionsApi: {
-    research: async () => ({ items: [], page: 1, pageSize: 5, total: 0, hasNext: false }),
-  },
-}));
 vi.mock("@/services/confirmation", () => ({ confirmUnsavedChanges: mocks.confirm }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: "actor" } }) }));
 vi.mock("@/i18n", async () => {
@@ -549,22 +537,17 @@ it("recommends independent review for a team without replacing the saved workflo
   expect(container.textContent).not.toContain("Quy trình đã lưu chỉ cần 1 người đánh giá");
   expect(mocks.configure).not.toHaveBeenCalled();
 });
-it("omits the removed two-stage full-text checkbox and saves single-stage independent review cleanly", async () => {
+it("keeps a saved second stage selected and allows switching back to one stage", async () => {
   mocks.configure.mockResolvedValue({ version: 2 });
-  await render(<ScreeningSettingsForm projectId="p" settings={{ ...settings, reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false }} />);
-  expect(container.querySelector('input[name="fullTextStage"]')).toBeNull();
+  await render(<ScreeningSettingsForm projectId="p" settings={{ ...settings, screeningMode: "TWO_STAGE", stages: ["TITLE_ABSTRACT", "FULL_TEXT"] }} />);
+  const fullText = container.querySelector<HTMLInputElement>('input[name="fullTextStage"]')!;
+  expect(fullText.checked).toBe(true);
   await chooseWorkflow("INDEPENDENT");
-  expect(container.querySelector('input[name="fullTextStage"]')).toBeNull();
+  expect(fullText.checked).toBe(true);
+  await act(async () => fullText.click());
   await click("Lưu cấu hình cho vòng mới");
   expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
-    screeningMode: "SINGLE_STAGE",
-    workflowKind: "TEAM_SCREENING",
-    reviewMode: "INDEPENDENT",
-    requiredReviewers: 2,
-    blindReview: true,
-    resolutionPolicy: "CONSENSUS",
-    stages: ["TITLE_ABSTRACT"],
-    applyToUnsubmittedRounds: true,
+    screeningMode: "SINGLE_STAGE", requiredReviewers: 2, stages: ["TITLE_ABSTRACT"],
   }));
 });
 it("configures one reviewer without needing a third teammate", async () => {
@@ -578,15 +561,27 @@ it("configures one reviewer without needing a third teammate", async () => {
   await click("Lưu cấu hình cho vòng mới");
   expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({ reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false, resolutionPolicy: "ADJUDICATION" }));
 });
-it("clears unsaved-changes guard immediately after saving settings with trailing newlines or mode change", async () => {
+it("saves both stages with two independent reviewers and automatically syncs unsubmitted rounds", async () => {
   mocks.configure.mockResolvedValue({ version: 2 });
-  await render(<ScreeningSettingsForm projectId="p" settings={{ ...settings, reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false, resolutionPolicy: "ADJUDICATION" }} />);
+  await render(<ScreeningSettingsForm projectId="p" settings={settings} />);
+  const fullText = container.querySelector<HTMLInputElement>('input[name="fullTextStage"]')!;
+  expect(fullText.checked).toBe(false);
+  await act(async () => fullText.click());
   await chooseWorkflow("INDEPENDENT");
-  await fill("Tiêu chí đưa vào", "Nghiên cứu thực nghiệm 2020–2026\n\n");
+  expect(fullText.checked).toBe(true);
+  expect(container.querySelector('[data-workflow="INDEPENDENT"]')?.getAttribute("aria-pressed")).toBe("true");
+  expect(container.textContent).toContain("cần có toàn văn và hai phiếu mới ở vòng sau.");
   await click("Lưu cấu hình cho vòng mới");
-  // Even before the parent refetches settings v2, leaving must not trigger the unsaved confirmation.
-  expect(await canLeaveWorkspace()).toBe(true);
-  expect(mocks.confirm).not.toHaveBeenCalled();
+  expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
+    screeningMode: "TWO_STAGE",
+    workflowKind: "SYSTEMATIC_REVIEW",
+    reviewMode: "INDEPENDENT",
+    requiredReviewers: 2,
+    blindReview: true,
+    resolutionPolicy: "CONSENSUS",
+    stages: ["TITLE_ABSTRACT", "FULL_TEXT"],
+    applyToUnsubmittedRounds: true,
+  }));
 });
 it("shows the current criteria and full-text step to members without exposing settings controls", async () => {
   mocks.board.mockResolvedValue({ ...board, settings: { ...settings, screeningMode: "TWO_STAGE" } });

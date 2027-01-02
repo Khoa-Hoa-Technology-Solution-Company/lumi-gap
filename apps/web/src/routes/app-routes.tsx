@@ -108,7 +108,6 @@ const SubmissionListPage = lazy(() => import("@/pages/submissions/submission-lis
 const SubmissionNewPage = lazy(() => import("@/pages/submissions/submission-new").then((m) => ({ default: m.SubmissionNewPage })));
 const SubmissionDetailPage = lazy(() => import("@/pages/submissions/submission-detail").then((m) => ({ default: m.SubmissionDetailPage })));
 const ContributionArchivePage = lazy(() => import("@/pages/academics/contribution-archive").then((m) => ({ default: m.ContributionArchivePage })));
-const PersonalContributionsPage = lazy(() => import("@/pages/academics/personal-contributions").then((m) => ({ default: m.PersonalContributionsPage })));
 const ResearchGapDiscoverPage = lazy(() => import("@/pages/research-gap-discover").then((m) => ({ default: m.ResearchGapDiscoverPage })));
 
 function RouteLoading() {
@@ -208,7 +207,6 @@ export function AppRoutes() {
 
           {/* Protected (any signed-in user) */}
           <Route element={<ProtectedRoute />}>
-            <Route path="/academics/contributions" element={<PersonalContributionsPage />} />
             <Route path="/verify-manuscript" element={<VerifyManuscriptPage />} />
             <Route path="/projects/:id/plan-review" element={<ProjectPlanReviewPage />} />
             <Route path="/projects/:projectId/manuscripts/:id" element={<ManuscriptEditorPage />} />

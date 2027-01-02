@@ -1676,8 +1676,7 @@ function MentorSearch({
   const resultItems = search.data?.items ?? [];
   const directOrClose = resultItems.filter(item => item.academicRelevance?.relevanceClass === "DIRECTLY_RELATED" || item.academicRelevance?.relevanceClass === "CLOSELY_RELATED");
   const sameField = resultItems.filter(item => item.academicRelevance?.relevanceClass === "SAME_FIELD");
-  const hasMatchedSuggestions = directOrClose.length > 0 || sameField.length > 0;
-  const groupedSuggestions = !filtered && hasMatchedSuggestions;
+  const groupedSuggestions = !filtered && resultItems.some(item => item.academicRelevance);
   const renderMentorCard = (mentor: AvailableMentor) => <MentorCandidateCard
     key={mentor._id}
     mentor={mentor}
@@ -1723,10 +1722,10 @@ function MentorSearch({
                 {hasSearchOrSecondaryFilters
                   ? t("Search results")
                   : showingAllEligible
-                    ? t("mentorDiscovery.allEligibleHeading")
-                  : hasMatchedSuggestions
-                      ? t("mentorDiscovery.recommendedHeading")
-                      : t("mentorDiscovery.availableFallbackHeading")}
+                    ? (isVi ? "Tất cả cố vấn đủ điều kiện" : "All eligible lecturers")
+                  : search.data?.items.some(m => m.academicRelevance && m.academicRelevance.relevanceClass !== "INSUFFICIENT_EVIDENCE")
+                      ? (isVi ? "Giảng viên được đề xuất" : "Recommended Lecturers")
+                      : t("Lecturers for your project")}
               </h3>
               {search.data && (
                 <span className="mentor-results-count tabular-nums">{search.data.meta.total}</span>
@@ -1756,9 +1755,9 @@ function MentorSearch({
           </div>
         </div>
 
-        {search.data && !filtered && search.data.items.length > 0 && !hasMatchedSuggestions && (
+        {search.data && !filtered && search.data.items.length > 0 && !search.data.items.some(m => m.academicRelevance && m.academicRelevance.relevanceClass !== "INSUFFICIENT_EVIDENCE") && (
           <div role="status" className="mentor-soft-notice">
-            {t("mentorDiscovery.availableFallbackNotice")}
+            {t("No taxonomy matches are available to suggest. Search lecturers by name or add project topics.")}
           </div>
         )}
 

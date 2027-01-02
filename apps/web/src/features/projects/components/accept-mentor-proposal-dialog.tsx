@@ -36,7 +36,9 @@ export function AcceptMentorProposalDialog({
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [dueDate, setDueDate] = useState(tp?.suggestedDueAt ? tp.suggestedDueAt.slice(0, 10) : "");
   const [existingTaskId, setExistingTaskId] = useState("");
-  const [response, setResponse] = useState("");
+  const [response, setResponse] = useState(
+    vi ? "Nhóm đã tiếp nhận đề xuất và đưa vào kế hoạch thực hiện." : "The team accepted this proposal and scheduled the task.",
+  );
   const receiptRef = useRef<{ sig: string; key: string }>({ sig: "", key: crypto.randomUUID() });
 
   const existingTasksQuery = useQuery({
@@ -54,7 +56,7 @@ export function AcceptMentorProposalDialog({
         ...(mode === "CREATE"
           ? { title: proposalTitle, description: proposalDescription, priority: "MEDIUM" as const, assigneeId, dueAt: dueDate ? `${dueDate}T00:00:00.000Z` : null }
           : { existingTaskId }),
-        ...(response.trim() ? { response: response.trim() } : {}),
+        response: response.trim(),
       };
       const sig = JSON.stringify(payload);
       if (receiptRef.current.sig !== sig) {
@@ -78,6 +80,7 @@ export function AcceptMentorProposalDialog({
 
   const canConfirm =
     !acceptMutation.isPending &&
+    response.trim().length >= 3 &&
     (mode === "CREATE" ? proposalTitle.length >= 1 : Boolean(existingTaskId));
 
   return (
@@ -152,8 +155,6 @@ export function AcceptMentorProposalDialog({
             <div>
               <WorkspacePeoplePicker
                 projectId={projectId}
-                label={t("mentorGuidance.teamWorkLead")}
-                emptyLabel={t("mentorGuidance.teamWork")}
                 value={assigneeId ? [assigneeId] : []}
                 onChange={ids => setAssigneeId(ids[0] ?? null)}
               />
@@ -176,7 +177,7 @@ export function AcceptMentorProposalDialog({
           </div>}
 
           <label className="block space-y-1 text-xs">
-            <span className="font-semibold text-foreground">{t("mentorGuidance.acceptResponseLabel")}</span>
+            <span className="font-semibold text-foreground">{t("mentorGuidance.acceptResponseLabel")} *</span>
             <textarea
               rows={2}
               maxLength={2000}

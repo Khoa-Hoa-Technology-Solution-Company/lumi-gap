@@ -74,7 +74,7 @@ type VisibleGuidanceSection = "progress" | "proposals";
 function GuidanceSectionNav({
   projectId,
   viewerId,
-  entries,
+  entry,
   section,
   language,
   label,
@@ -82,7 +82,7 @@ function GuidanceSectionNav({
 }: {
   projectId: string;
   viewerId: string;
-  entries: Entry[];
+  entry: Entry;
   section: VisibleGuidanceSection;
   language: string;
   label: string;
@@ -96,13 +96,13 @@ function GuidanceSectionNav({
     progress: TrendingUp,
     proposals: ClipboardList,
   };
-  const readableEntries = entries.filter(e => e.policy.effective && e.policy.permissions.includes("MENTOR_CHAT"));
-  const queryPairs = sections.flatMap(sec => readableEntries.map(e => ({ sec, e })));
+  const isTeam = viewerId !== entry.mentorId;
+  const canReadFeed = entry.policy.effective && entry.policy.permissions.includes("MENTOR_CHAT");
   const summaryQueries = useQueries({
-    queries: queryPairs.map(({ sec, e }) => ({
-      queryKey: ["mentor-access", viewerId, projectId, e.policy.id, e.policy.version, "guidance", "topics", sec, 1, {}],
-      queryFn: () => mentorAccessApi.feedback(projectId, e.policy.id, 1, undefined, { section: sec }),
-      enabled: true,
+    queries: sections.map(sec => ({
+      queryKey: ["mentor-access", viewerId, projectId, entry.policy.id, entry.policy.version, "guidance", "topics", sec, 1, {}],
+      queryFn: () => mentorAccessApi.feedback(projectId, entry.policy.id, 1, undefined, { section: sec }),
+      enabled: canReadFeed,
       retry: false,
       staleTime: 10_000,
     })),
@@ -110,23 +110,11 @@ function GuidanceSectionNav({
 
   return (
     <div className="mentor-guidance-subnav is-segmented" role="group" aria-label={label}>
-      {sections.map(value => {
+      {sections.map((value, idx) => {
         const Icon = icons[value];
-        let actionCount = 0;
-        let updateCount = 0;
-        const seenIds = new Set<string>();
-        queryPairs.forEach((pair, idx) => {
-          if (pair.sec !== value) return;
-          const isTeam = viewerId !== pair.e.mentorId;
-          const items = summaryQueries[idx]?.data?.items ?? [];
-          for (const item of items) {
-            if (seenIds.has(item.id)) continue;
-            seenIds.add(item.id);
-            const level = getGuidanceItemAttention(item, isTeam, value);
-            if (level === "action") actionCount += 1;
-            else if (level === "update") updateCount += 1;
-          }
-        });
+        const items = summaryQueries[idx]?.data?.items ?? [];
+        const actionCount = items.filter(item => getGuidanceItemAttention(item, isTeam, value) === "action").length;
+        const updateCount = items.filter(item => getGuidanceItemAttention(item, isTeam, value) === "update").length;
         const totalAttention = actionCount + updateCount;
         const tone = actionCount > 0 ? "action" : updateCount > 0 ? "update" : undefined;
         return (
@@ -219,16 +207,17 @@ export function MentorAccessWorkspace({
       : [...query.data.policies].sort((a, b) => policyPriority(a) - policyPriority(b)))
     : [], [query.data, guidanceMode]);
 
-  // In conversation and guidance modes, list each mentor once (preferring their active policy).
+  // In conversation mode, chat history continues seamlessly across prior sessions
+  // of the same mentor on this project, so list each mentor once (preferring their active policy).
   const rawPolicies = useMemo(() => {
-    if (!isConversationMode && mode !== "guidance") return allSortedPolicies;
+    if (!isConversationMode) return allSortedPolicies;
     const seen = new Set<string>();
     return allSortedPolicies.filter(p => {
       if (seen.has(p.mentorId)) return false;
       seen.add(p.mentorId);
       return true;
     });
-  }, [allSortedPolicies, isConversationMode, mode]);
+  }, [allSortedPolicies, isConversationMode]);
 
   // Preselect the focused mentor's policy once it is known. Depending on its id (not on the list) keeps a refetch
   // from pulling the selection back after the user picked another policy.
@@ -256,8 +245,6 @@ export function MentorAccessWorkspace({
     })()
     : undefined;
   const entry = resolvedSelected ? (matchedSelected ?? redirectedEntry) : (visibleManagePolicies[0] ?? policies[0]);
-  const showAllGuidanceMentors = mode === "guidance" && !mentorView && policies.length > 1 && !resolvedSelected;
-  const guidanceEntries = showAllGuidanceMentors ? policies : entry ? [entry] : [];
   const showConversationSwitcher = mode === "conversation" && ((!entry || policies.length > 1) && policies.length > 0);
   const selectConversationMentor = async (next: string) => {
     if (next === entry?.policy.id) {
@@ -475,25 +462,25 @@ export function MentorAccessWorkspace({
             <GuidanceSectionNav
               projectId={projectId}
               viewerId={data.viewerId}
-              entries={guidanceEntries}
+              entry={entry}
               section={guidanceSection}
               language={language}
               label={t("mentorGuidance.projectGuidance")}
               onSelect={nextSection => void changeGuidanceSection(nextSection)}
             />
-            {policies.length > 1 && !mentorView && (
+            {policies.length > 1 && (
               <label className="mentor-guidance-mentor-select">
                 <span className="sr-only">Chọn cố vấn</span>
                 <select
                   aria-label="Chọn cố vấn để quản lý quyền"
-                  value={showAllGuidanceMentors ? "" : entry.policy.id}
+                  value={entry.policy.id}
                   onChange={async e => {
                     const next = e.target.value;
                     if (await canLeaveWorkspace()) {
                       setSelected(next);
                       setParams(current => {
                         const search = new URLSearchParams(current);
-                        if (next) search.set("mentorAccess", next); else search.delete("mentorAccess");
+                        search.set("mentorAccess", next);
                         search.delete("feedback");
                         search.delete("mentorUser");
                         return search;
@@ -501,9 +488,6 @@ export function MentorAccessWorkspace({
                     }
                   }}
                 >
-                  <option value="">
-                    {language === "vi" ? `Tất cả cố vấn (${policies.length})` : `All mentors (${policies.length})`}
-                  </option>
                   {policies.map(p => (
                     <option key={p.policy.id} value={p.policy.id}>
                       {`${p.mentorName}${p.policy.effective ? "" : ` · ${policyStatusText(p)}`}`}
@@ -514,18 +498,7 @@ export function MentorAccessWorkspace({
             )}
           </div>
           <div className="mentor-guidance-panel-body">
-            <MentorResearchGuidance
-              key={showAllGuidanceMentors ? "all-mentors" : entry.policy.id}
-              section={guidanceSection}
-              projectId={projectId}
-              entry={entry}
-              entries={guidanceEntries}
-              actorId={data.viewerId}
-              canManage={data.canManage}
-              assignableMembers={data.assignableMembers}
-              teamMembers={data.basics?.team}
-              readOnly={data.readOnly || (!showAllGuidanceMentors && !entry.policy.effective)}
-            />
+            <MentorResearchGuidance key={entry.policy.id} section={guidanceSection} projectId={projectId} entry={entry} actorId={data.viewerId} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
           </div>
         </div>
       ) : entry ? (
@@ -548,7 +521,7 @@ export function MentorAccessWorkspace({
             ? <MentorMessageThread key={`${data.viewerId}:${entry.policy.id}`} projectId={data.projectId} accessId={entry.policy.id} actorId={data.viewerId}
               mentorView={data.viewerId === entry.mentorId} effective={entry.policy.effective} readOnly={(data.basics?.status === "COMPLETED" ? false : data.readOnly) || !entry.policy.effective} canChat={entry.policy.permissions.includes("MENTOR_CHAT")}
               latestWorkspaceMessageId={entry.latestMessage?.id} unreadCount={entry.unreadCount ?? 0} />
-            : <MentorResearchGuidance key={entry.policy.id} section={section} projectId={projectId} entry={entry} actorId={data.viewerId} canManage={data.canManage} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
+            : <MentorResearchGuidance key={entry.policy.id} section={section} projectId={projectId} entry={entry} actorId={data.viewerId} assignableMembers={data.assignableMembers} teamMembers={data.basics?.team} readOnly={data.readOnly || !entry.policy.effective} />
             : mode === "reviews" ? <MentorProjectReviewHistory projectId={projectId} entry={entry} /> : <AccessEntry key={entry.policy.id} projectId={projectId} data={data} entry={entry} actorId={data.viewerId} showCollaboration={mode === "all" || mode === "documents"} documentsOnly={mode === "documents"} page={page} embedded={embedded} hideMentorHeader={hideMentorHeader} />}
         </>
       ) : null}

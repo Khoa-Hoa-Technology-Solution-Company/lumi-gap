@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { History, RotateCcw, Eye, Lock, ChevronDown, ChevronUp } from "lucide-react";
+import { History, RotateCcw, Eye, Lock } from "lucide-react";
 import type { ScreeningPhase, ScreeningRescreenReasonCategory, ScreeningRoundView, ScreeningState, WorkspacePerson } from "@trend/shared-types";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth-store";
@@ -61,22 +60,8 @@ export function ScreeningDecisionHistory({
   open?: boolean;
   onToggle?: (open: boolean) => void;
 }) {
-  const [showReplacedEmpty, setShowReplacedEmpty] = useState(false);
   if (!rounds.length) return null;
   const activeId = rounds.find(r => r.active)?.id ?? null;
-  const isReplacedEmpty = (r: ScreeningRoundView) =>
-    !r.active &&
-    r.completed === 0 &&
-    !r.finalDecision &&
-    r.reviews.length === 0 &&
-    ["NOT_REVIEWED", "IN_REVIEW"].includes(r.status);
-  const meaningfulRounds = rounds.filter(r => !isReplacedEmpty(r));
-  const replacedEmptyRounds = rounds.filter(isReplacedEmpty);
-  const shouldCollapseReplaced = meaningfulRounds.length > 0 && replacedEmptyRounds.length > 0;
-  const viewingReplaced = Boolean(selectedRoundId && replacedEmptyRounds.some(r => r.id === selectedRoundId));
-  const visibleRounds = shouldCollapseReplaced && !showReplacedEmpty && !viewingReplaced
-    ? meaningfulRounds
-    : rounds;
 
   return (
     <details
@@ -95,15 +80,10 @@ export function ScreeningDecisionHistory({
         </span>
       </summary>
       <ol className="decision-history-list" aria-label="Các vòng đánh giá của bài báo">
-        {visibleRounds.map(r => {
+        {rounds.map(r => {
           const isViewing = selectedRoundId ? selectedRoundId === r.id : r.active;
           const ctx = r.rescreenContext;
-          const replacedEmpty = isReplacedEmpty(r);
-          const finalText = replacedEmpty
-            ? "Đã thay thế"
-            : r.status === "WAITING_FULLTEXT"
-            ? screeningOutcomeSummaryLabel("WAITING_FULLTEXT")
-            : r.finalDecision
+          const finalText = r.finalDecision
             ? screeningOutcomeSummaryLabel(r.finalDecision.decision)
             : r.rescreening
             ? "Đang đánh giá lại"
@@ -127,11 +107,7 @@ export function ScreeningDecisionHistory({
                     </span>
                   )}
                 </div>
-                {replacedEmpty ? (
-                  <ScreeningStatusBadge tone="neutral">Đã thay thế</ScreeningStatusBadge>
-                ) : (
-                  <ScreeningStatus status={r.status} round={r} />
-                )}
+                <ScreeningStatus status={r.status} round={r} />
               </div>
 
               {ctx && (
@@ -163,11 +139,7 @@ export function ScreeningDecisionHistory({
               )}
 
               <div className="decision-history-votes">
-                {replacedEmpty ? (
-                  <p className="text-[11px] text-muted-foreground">
-                    Đã thay thế khi cập nhật cấu hình (chưa có phiếu gửi).
-                  </p>
-                ) : r.hiddenReviews ? (
+                {r.hiddenReviews ? (
                   <div className="space-y-1">
                     <p className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
                       <Lock size={11} aria-hidden="true" />
@@ -238,27 +210,6 @@ export function ScreeningDecisionHistory({
           );
         })}
       </ol>
-      {shouldCollapseReplaced && (
-        <div className="mt-2 flex justify-start">
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
-            onClick={() => setShowReplacedEmpty(prev => !prev)}
-          >
-            {showReplacedEmpty || viewingReplaced ? (
-              <>
-                <ChevronUp size={12} aria-hidden="true" />
-                <span>Ẩn {replacedEmptyRounds.length} vòng cũ chưa có phiếu đã thay thế</span>
-              </>
-            ) : (
-              <>
-                <ChevronDown size={12} aria-hidden="true" />
-                <span>Xem thêm {replacedEmptyRounds.length} vòng cũ chưa có phiếu đã thay thế</span>
-              </>
-            )}
-          </button>
-        </div>
-      )}
       {total > 10 && <ScreeningPager page={page} total={total} hasNext={hasNext} onPage={onPage} />}
     </details>
   );
