@@ -34,7 +34,7 @@ import { Prisma } from "../../generated/prisma/client.js";
 import type { MentorshipRequest, MentorRelationship, Project, User, AcademicProfile } from "../../generated/prisma/client.js";
 import {
   assertAcademicRelationshipManager, assertVerifiedLecturer, assertAcceptingNewMentorships,
-  assertMentorHasCapacity, countLiveActiveMentoredProjects, readMaxActiveProjects, canManageAcademicRelationships, isVerifiedLecturer
+  assertMentorHasCapacity, countLiveActiveMentoredProjects, effectiveMaxActiveProjects, readMaxActiveProjects, canManageAcademicRelationships, isVerifiedLecturer
 } from "./academic-relationship-access.js";
 import { dispatchMentorshipNotifications, mentorshipNotification, type MentorshipEvent } from "./mentorship-notifications.js";
 import { mentorshipDiscoveryService } from "./mentorship-discovery.service.js";
@@ -887,26 +887,14 @@ export const projectMentorshipService = {
       skills: profile?.skills ?? [],
       researchMethods: Array.isArray(privacy.researchMethods) ? privacy.researchMethods.filter((v): v is string => typeof v === "string") : [],
     });
-    const activeRelationships = await db.mentorRelationship.findMany({
-      where: { mentorUserId: a.id, status: "ACTIVE" },
-      select: { projectId: true },
-    });
-    const activeRelProjectIds = [...new Set(activeRelationships.map(r => r.projectId))];
-    const liveActiveProjects = activeRelProjectIds.length
-      ? await db.project.findMany({
-        where: { id: { in: activeRelProjectIds }, deletedAt: null },
-        select: { id: true },
-      })
-      : [];
-    const activeProjectCount = liveActiveProjects.length;
-    const maxActiveProjects = typeof support.maxActiveProjects === "number" && Number.isInteger(support.maxActiveProjects) && support.maxActiveProjects > 0
-      ? support.maxActiveProjects
-      : null;
+    const activeProjectCount = await countLiveActiveMentoredProjects(db, a.id);
+    const maxActiveProjects = readMaxActiveProjects(support);
+    const effectiveCap = effectiveMaxActiveProjects(support);
     const externalGroupCount = typeof support.externalGroupCount === "number" && Number.isInteger(support.externalGroupCount) && support.externalGroupCount >= 0
       ? support.externalGroupCount
       : null;
-    const remainingSlots = maxActiveProjects !== null ? Math.max(0, maxActiveProjects - activeProjectCount) : null;
-    const capacityReached = maxActiveProjects !== null && activeProjectCount >= maxActiveProjects;
+    const remainingSlots = Math.max(0, effectiveCap - activeProjectCount);
+    const capacityReached = activeProjectCount >= effectiveCap;
     const acceptingMentorships = canEnable && support.enabled === true;
     const effectiveAcceptingMentorships = acceptingMentorships && !capacityReached;
     return {
@@ -952,11 +940,11 @@ export const projectMentorshipService = {
     if (!["PUBLIC", "MEMBERS_ONLY"].includes(profile.profileVisibility) || !profile.showInResearcherSearch) throw AppError.notFound("Mentor profile is not available for discovery");
 
     const baseTopics = [...new Set([...(readResearchClassification(p.researchClassification)?.nodes.map(node => node.name) ?? []), p.researchField ?? "", ...p.researchAreas, ...p.mentorshipResearchAreas, ...p.mentorshipExpertise].filter(Boolean))];
-    const [legacyEvidence, plan, pubMap, activeRels, pendingReq, projectActiveRel, completedCount, projectMentors] = await Promise.all([
+    const [legacyEvidence, plan, pubMap, liveActiveProjectCount, pendingReq, projectActiveRel, completedCount, projectMentors] = await Promise.all([
       lecturerMatchEvidence(mentor.id, a.id, { topics: baseTopics, methodologies: p.mentorshipMethodologies, needs: p.mentorshipNeeds }, { areas: [], methodologies: [], capabilities: [] }, true),
       db.researchPlan.findUnique({ where: { projectId: p.id }, select: { approach: true, problem: true, objectives: true, questions: true, scope: true, methodology: true, searchStrategy: true } }),
       batchLoadLecturerPublications([mentor.id], { includeEmbeddings: true, maxPapersPerLecturer: 12 }),
-      db.mentorRelationship.findMany({ where: { mentorUserId: mentor.id, status: "ACTIVE" }, select: { projectId: true } }),
+      countLiveActiveMentoredProjects(db, mentor.id),
       db.mentorshipRequest.findFirst({ where: { projectId: p.id, mentorUserId: mentor.id, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, select: { direction: true } }),
       db.mentorRelationship.findFirst({ where: { projectId: p.id, mentorUserId: mentor.id, status: "ACTIVE" }, select: { id: true } }),
       db.mentorRelationship.count({ where: { mentorUserId: mentor.id, status: "ENDED" } }),
@@ -970,11 +958,6 @@ export const projectMentorshipService = {
     const coveredNeedIdsByActiveMentors = [...new Set(projectMentors.flatMap(relation => confirmationsFor(relation.sourceRequestId)))];
     const confirmedNeedIds = projectMentors.filter(relation => relation.mentorUserId === mentor.id).flatMap(relation => confirmationsFor(relation.sourceRequestId));
 
-    const otherActiveProjectIds = [...new Set(activeRels.map(r => r.projectId))];
-    const liveActiveProjectCount = otherActiveProjectIds.length
-      ? await db.project.count({ where: { id: { in: otherActiveProjectIds }, deletedAt: null } })
-      : 0;
-
     const privacy = (profile.privacySettings && typeof profile.privacySettings === "object" && !Array.isArray(profile.privacySettings)
       ? profile.privacySettings
       : {}) as Record<string, unknown>;
@@ -986,9 +969,7 @@ export const projectMentorshipService = {
     const supportTypes = Array.isArray(supportObj.types) ? supportObj.types.filter((s): s is ResearchSupportType => typeof s === "string") : [];
     const preferredTopics = Array.isArray(supportObj.preferredTopics) ? supportObj.preferredTopics.filter((s): s is string => typeof s === "string") : [];
     const preferredTopicIds = Array.isArray(supportObj.preferredTopicIds) ? supportObj.preferredTopicIds.filter((s): s is string => typeof s === "string") : [];
-    const maxActiveProjects = typeof supportObj.maxActiveProjects === "number" && Number.isInteger(supportObj.maxActiveProjects) && supportObj.maxActiveProjects > 0
-      ? supportObj.maxActiveProjects
-      : null;
+    const maxActiveProjects = effectiveMaxActiveProjects(supportObj);
     const researchMethods = expertiseVisible && Array.isArray(privacy.researchMethods)
       ? privacy.researchMethods.filter((s): s is string => typeof s === "string")
       : [];
@@ -1227,7 +1208,9 @@ export const projectMentorshipService = {
         ? db.$queryRaw<Array<{ mentor_user_id: string; cnt: number }>>(Prisma.sql`
             SELECT mr.mentor_user_id::text, COUNT(DISTINCT mr.project_id)::int AS cnt
             FROM mentor_relationships mr
-            JOIN projects pr ON pr.id = mr.project_id AND pr.deleted_at IS NULL
+            JOIN projects pr ON pr.id = mr.project_id
+              AND pr.deleted_at IS NULL
+              AND pr.status NOT IN ('COMPLETED', 'ARCHIVED')
             WHERE mr.mentor_user_id = ANY(${mentorIds}::uuid[]) AND mr.status = 'ACTIVE'
             GROUP BY mr.mentor_user_id
           `)
@@ -1259,9 +1242,9 @@ export const projectMentorshipService = {
         const privacy = (mentorProfile?.privacySettings as Record<string, unknown> | null) ?? null;
         const expertiseVisible = !privacy || ["PUBLIC", "REGISTERED_USERS", undefined].includes(privacy.expertise as string | undefined);
         const planCandidate = planCandidates.get(r.mentorUserId);
-        const maxActiveProjects = readMaxActiveProjects(mentorProfile?.supportAvailability);
+        const maxActiveProjects = effectiveMaxActiveProjects(mentorProfile?.supportAvailability);
         const mentorActiveCount = liveActiveCountMap.get(r.mentorUserId) ?? 0;
-        const capacityReached = maxActiveProjects !== null && mentorActiveCount >= maxActiveProjects;
+        const capacityReached = mentorActiveCount >= maxActiveProjects;
         const verifiedAvailable = Boolean(mailbox.get(r.mentorUserId)?.primaryTrusted)
           && isVerifiedLecturer(mentorUserRow ?? null, mentorProfile ?? null)
           && (mentorProfile?.supportAvailability as { enabled?: boolean } | null)?.enabled === true
@@ -1372,10 +1355,10 @@ export const projectMentorshipService = {
     }
     const dossier = await buildResearchTeamDossier(db, p, previewToken(p), { viewerUserId: a.id });
     if (dossier.viewerState?.canPropose) {
-      const max = readMaxActiveProjects(lecturerProfile.supportAvailability);
-      const count = max === null ? 0 : await countLiveActiveMentoredProjects(db, a.id, p.id);
+      const max = effectiveMaxActiveProjects(lecturerProfile.supportAvailability);
+      const count = await countLiveActiveMentoredProjects(db, a.id, p.id);
       const accepting = (lecturerProfile.supportAvailability as { enabled?: boolean } | null)?.enabled === true;
-      if (!accepting || (max !== null && count >= max)) {
+      if (!accepting || count >= max) {
         dossier.viewerState = { canPropose: false, blockedReason: !accepting ? "MENTOR_NOT_ACCEPTING" : "MENTOR_CAPACITY_REACHED" };
       }
     }
@@ -1615,15 +1598,11 @@ export const projectMentorshipService = {
       }
 
       // Check lecturer's own active capacity limit before sending a formal proposal
-      const rawCap = (profile.supportAvailability as { maxActiveProjects?: unknown } | null)?.maxActiveProjects;
-      if (typeof rawCap === "number" && Number.isInteger(rawCap) && rawCap > 0) {
-        const activeMentorRels = await tx.mentorRelationship.findMany({ where: { mentorUserId: a.id, status: "ACTIVE" }, select: { projectId: true } });
-        const otherProjectIds = [...new Set(activeMentorRels.map(r => r.projectId).filter(pid => pid !== p.id))];
-        const distinctOther = otherProjectIds.length ? await tx.project.count({ where: { id: { in: otherProjectIds }, deletedAt: null } }) : 0;
-        if (distinctOther >= rawCap) {
-          throw AppError.conflict("Mentorship capacity limit reached. Adjust your mentoring capacity settings before sending a new proposal.");
-        }
-      }
+      await assertMentorHasCapacity(tx, a.id, {
+        excludeProjectId: p.id,
+        supportAvailability: profile.supportAvailability,
+        message: "Mentorship capacity limit reached. Adjust your mentoring capacity settings before sending a new proposal.",
+      });
 
       // Bind explicit lecturer consent to the exact discovery version and owner-approved prospective access policy
       if (input.expectedDiscoveryVersion !== live.version) {

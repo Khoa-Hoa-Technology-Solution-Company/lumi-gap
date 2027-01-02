@@ -230,7 +230,11 @@ export const researchCloseoutService = {
       }
       if (input.expectedVersion !== undefined && input.expectedVersion !== project.version) throw AppError.conflict("Project status has changed");
       if (!["ACTIVE", "PLANNING", "ON_HOLD"].includes(project.status)) throw AppError.conflict("Reopen the project before recording another completion");
-      await tx.project.update({ where: { id: project.id }, data: { status: nextStatus, version: { increment: 1 } } });
+      await tx.project.update({ where: { id: project.id }, data: { status: nextStatus, mentorshipDiscovery: "CLOSED", version: { increment: 1 } } });
+      await tx.mentorshipRequest.updateMany({
+        where: { projectId: project.id, status: "PENDING" },
+        data: { status: "CANCELED_BY_PROJECT", respondedAt: now },
+      });
 
       await tx.projectActivity.create({
         data: {
@@ -257,10 +261,16 @@ export const researchCloseoutService = {
         }),
       } });
 
-      const members = await tx.projectMember.findMany({
-        where: { projectId: projectRow.id, status: "ACTIVE" },
-        select: { userId: true },
-      });
+      const [members, activeMentors] = await Promise.all([
+        tx.projectMember.findMany({
+          where: { projectId: projectRow.id, status: "ACTIVE" },
+          select: { userId: true },
+        }),
+        tx.mentorRelationship.findMany({
+          where: { projectId: projectRow.id, status: "ACTIVE" },
+          select: { mentorUserId: true },
+        }),
+      ]);
       for (const m of members) {
         if (m.userId === actorRow.id) continue;
         await notificationService.create(
@@ -271,6 +281,22 @@ export const researchCloseoutService = {
             targetKind: "project",
             targetId: projectRow.id,
             eventKey: `PROJ_COMPLETED:${recordId}:${m.userId}`,
+            emailStatus: "SKIPPED",
+          },
+          tx,
+        );
+      }
+      const uniqueMentorIds = [...new Set(activeMentors.map(r => r.mentorUserId))];
+      for (const mentorUserId of uniqueMentorIds) {
+        if (mentorUserId === actorRow.id) continue;
+        await notificationService.create(
+          {
+            userId: mentorUserId,
+            type: "PROJECT_COMPLETED",
+            ...notificationText("mentorship.project_closed_slot_released", { project: projectRow.title, status: nextStatus }),
+            targetKind: "project",
+            targetId: projectRow.id,
+            eventKey: `MENTOR_PROJ_COMPLETED:${recordId}:${mentorUserId}`,
             emailStatus: "SKIPPED",
           },
           tx,

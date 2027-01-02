@@ -8,6 +8,7 @@ import { CollaborativeLibrary } from "../components/collaborative-library";
 import { ScreeningWorkspace } from "../components/screening-workspace";
 import { ResearchLiterature } from "../components/research-literature";
 import { ScreeningSettingsForm } from "../components/screening-management";
+import { canLeaveWorkspace } from "../components/workspace-common";
 import { OwnerActions } from "../components/screening-round";
 import { ReadingPaperModal } from "../components/reading-paper-modal";
 import type { ScreeningBoard, ScreeningRoundView } from "@trend/shared-types";
@@ -537,17 +538,22 @@ it("recommends independent review for a team without replacing the saved workflo
   expect(container.textContent).not.toContain("Quy trình đã lưu chỉ cần 1 người đánh giá");
   expect(mocks.configure).not.toHaveBeenCalled();
 });
-it("keeps a saved second stage selected and allows switching back to one stage", async () => {
+it("omits the removed two-stage full-text checkbox and saves single-stage independent review cleanly", async () => {
   mocks.configure.mockResolvedValue({ version: 2 });
-  await render(<ScreeningSettingsForm projectId="p" settings={{ ...settings, screeningMode: "TWO_STAGE", stages: ["TITLE_ABSTRACT", "FULL_TEXT"] }} />);
-  const fullText = container.querySelector<HTMLInputElement>('input[name="fullTextStage"]')!;
-  expect(fullText.checked).toBe(true);
+  await render(<ScreeningSettingsForm projectId="p" settings={{ ...settings, reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false }} />);
+  expect(container.querySelector('input[name="fullTextStage"]')).toBeNull();
   await chooseWorkflow("INDEPENDENT");
-  expect(fullText.checked).toBe(true);
-  await act(async () => fullText.click());
+  expect(container.querySelector('input[name="fullTextStage"]')).toBeNull();
   await click("Lưu cấu hình cho vòng mới");
   expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
-    screeningMode: "SINGLE_STAGE", requiredReviewers: 2, stages: ["TITLE_ABSTRACT"],
+    screeningMode: "SINGLE_STAGE",
+    workflowKind: "TEAM_SCREENING",
+    reviewMode: "INDEPENDENT",
+    requiredReviewers: 2,
+    blindReview: true,
+    resolutionPolicy: "CONSENSUS",
+    stages: ["TITLE_ABSTRACT"],
+    applyToUnsubmittedRounds: true,
   }));
 });
 it("configures one reviewer without needing a third teammate", async () => {
@@ -561,27 +567,15 @@ it("configures one reviewer without needing a third teammate", async () => {
   await click("Lưu cấu hình cho vòng mới");
   expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({ reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false, resolutionPolicy: "ADJUDICATION" }));
 });
-it("saves both stages with two independent reviewers and automatically syncs unsubmitted rounds", async () => {
+it("clears unsaved-changes guard immediately after saving settings with trailing newlines or mode change", async () => {
   mocks.configure.mockResolvedValue({ version: 2 });
-  await render(<ScreeningSettingsForm projectId="p" settings={settings} />);
-  const fullText = container.querySelector<HTMLInputElement>('input[name="fullTextStage"]')!;
-  expect(fullText.checked).toBe(false);
-  await act(async () => fullText.click());
+  await render(<ScreeningSettingsForm projectId="p" settings={{ ...settings, reviewMode: "SIMPLE", requiredReviewers: 1, blindReview: false, resolutionPolicy: "ADJUDICATION" }} />);
   await chooseWorkflow("INDEPENDENT");
-  expect(fullText.checked).toBe(true);
-  expect(container.querySelector('[data-workflow="INDEPENDENT"]')?.getAttribute("aria-pressed")).toBe("true");
-  expect(container.textContent).toContain("cần có toàn văn và hai phiếu mới ở vòng sau.");
+  await fill("Tiêu chí đưa vào", "Nghiên cứu thực nghiệm 2020–2026\n\n");
   await click("Lưu cấu hình cho vòng mới");
-  expect(mocks.configure).toHaveBeenCalledWith("p", expect.objectContaining({
-    screeningMode: "TWO_STAGE",
-    workflowKind: "SYSTEMATIC_REVIEW",
-    reviewMode: "INDEPENDENT",
-    requiredReviewers: 2,
-    blindReview: true,
-    resolutionPolicy: "CONSENSUS",
-    stages: ["TITLE_ABSTRACT", "FULL_TEXT"],
-    applyToUnsubmittedRounds: true,
-  }));
+  // Even before the parent refetches settings v2, leaving must not trigger the unsaved confirmation.
+  expect(await canLeaveWorkspace()).toBe(true);
+  expect(mocks.confirm).not.toHaveBeenCalled();
 });
 it("shows the current criteria and full-text step to members without exposing settings controls", async () => {
   mocks.board.mockResolvedValue({ ...board, settings: { ...settings, screeningMode: "TWO_STAGE" } });

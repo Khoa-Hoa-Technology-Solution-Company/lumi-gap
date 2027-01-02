@@ -139,7 +139,7 @@ projectRouter.patch("/academic-support/preferences", requireAuth, requireResearc
     acceptingMentorships: z.boolean().optional(),
     emailEnabled: z.boolean().optional(),
     locale: z.enum(["en", "vi"]).optional(),
-    maxActiveProjects: z.number().int().min(1).max(20).nullable().optional(),
+    maxActiveProjects: z.number().int().min(1).max(10).nullable().optional(),
     externalGroupCount: z.number().int().min(0).max(20).nullable().optional(),
     supportTypes: z.array(z.enum(RESEARCH_SUPPORT_TYPE_VALUES)).max(8).optional(),
     preferredTopics: z.array(z.string().trim().min(1).max(120)).max(12).optional(),

@@ -96,7 +96,7 @@ export async function evaluateManuscriptExportIntegrity(
   actorId: string,
   pdfSha256: string | null = null,
 ): Promise<ManuscriptPdfExportIntegrity> {
-  const [project, activeMembers, draftMeta] = await Promise.all([
+  const [project, activeMembers] = await Promise.all([
     tx.project.findUnique({ where: { id: projectId }, select: { ownerId: true } }),
     typeof tx.projectMember?.findMany === "function"
       ? tx.projectMember.findMany({
@@ -104,34 +104,10 @@ export async function evaluateManuscriptExportIntegrity(
           select: { userId: true },
         })
       : Promise.resolve([]),
-    typeof tx.draftWorkspace?.findFirst === "function"
-      ? tx.draftWorkspace.findFirst({
-          where: { id: manuscriptId, projectId },
-          select: { documentType: true },
-        })
-      : Promise.resolve(null),
   ]);
   const teamIds = new Set<string>(activeMembers.map(m => m.userId));
   if (project?.ownerId) teamIds.add(project.ownerId);
   const teamSize = Math.max(1, teamIds.size);
-
-  // Slides (PRESENTATION) and internal proposals (RESEARCH_PROPOSAL) do not require
-  // multi-author publication verification / draft watermarks.
-  const exemptDocumentType =
-    draftMeta?.documentType === "PRESENTATION" || draftMeta?.documentType === "RESEARCH_PROPOSAL";
-
-  if (exemptDocumentType) {
-    return {
-      teamSize,
-      requiresAuthorshipVerification: false,
-      authorshipVerified: true,
-      checkId: null,
-      snapshotId,
-      sourceVersion,
-      pdfSha256,
-      blockingReason: null,
-    };
-  }
 
   try {
     const attribution = await resolveBestAttributionForSnapshot(tx, projectId, manuscriptId, snapshotId, actorId);

@@ -19,7 +19,7 @@ const entry = { policy: { id: "access", version: 1, effective: true, permissions
 let topic: MentorFeedback;
 const btn = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === text)!;
 async function field(selector: string, value: string) { await act(async () => { const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(selector)!; const proto = input.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : input.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto,"value")!.set!.call(input,value); input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input",{bubbles:true})); }); }
-async function render(actorId = "student", focused = false, readOnly = false) { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/projects/project?tab=chat${focused ? "&feedback=feedback-root&guidance=1" : ""}`]}><MentorResearchGuidance projectId="project" entry={entry} actorId={actorId} readOnly={readOnly} /></MemoryRouter></QueryClientProvider>)); await vi.waitFor(async () => { await act(async()=>undefined); expect(document.body.textContent).not.toContain("Loading guidance…"); }); }
+async function render(actorId = "student", focused = false, readOnly = false, canManage = false) { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/projects/project?tab=chat${focused ? "&feedback=feedback-root&guidance=1" : ""}`]}><MentorResearchGuidance projectId="project" entry={entry} actorId={actorId} readOnly={readOnly} canManage={canManage} /></MemoryRouter></QueryClientProvider>)); await vi.waitFor(async () => { await act(async()=>undefined); expect(document.body.textContent).not.toContain("Loading guidance…"); }); }
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true); api.feedback.mockReset(); api.comment.mockReset(); api.handle.mockReset();
   topic = { id: "feedback-root", authorId: "mentor", authorName: "Research Mentor", mentor: true, shareId: "shared-method", replyToId: null, kind: "MESSAGE", body: "Compare the evaluation protocol before collecting data.", creditRoles: [], status: "PENDING", version: 1, handledById: null, handledAt: null, response: "", createdAt: "2026-11-30T10:00:00Z", guidance: { type: "SUGGESTION", title: "Clarify the evaluation protocol", responseRequested: true }, relatedTasks: [] };
@@ -65,7 +65,10 @@ function makeTaskProposal() {
 it("keeps task creation team-controlled until the proposal is explicitly confirmed", async () => {
   makeTaskProposal();
   await render("student", true);
-  await act(async () => btn("Accept & create task").click());
+  expect(document.body.textContent).toContain("Waiting for the project owner");
+  expect(btn("Accept for the team")).toBeUndefined();
+  await render("student", true, false, true);
+  await act(async () => btn("Accept for the team").click());
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Run protocol checks");
   expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[type="text"]')).toBeNull();
   expect(api.acceptTaskProposal).not.toHaveBeenCalled();
@@ -107,18 +110,20 @@ it("shows nested replies in chronological order while preserving the canonical r
   expect([...document.querySelectorAll('.research-guidance-replies .research-guidance-body')].map(node => node.textContent)).toEqual(["Earlier reply", "Later nested reply"]);
 });
 
-it("accepts a task proposal through the versioned task workflow", async () => {
+it("accepts shared work without an individual assignee or a note", async () => {
   makeTaskProposal();
-  await render("student", true);
-  await act(async () => btn("Accept & create task").click());
+  await render("student", true, false, true);
+  await act(async () => btn("Accept for the team").click());
   await act(async () => btn("Confirm & accept").click());
   expect(api.acceptTaskProposal).toHaveBeenCalledWith("project", "access", "feedback-root", expect.objectContaining({
     expectedVersion: 1,
     mode: "CREATE",
     title: "Run protocol checks",
     description: "Document the comparison baseline.",
+    assigneeId: null,
     clientKey: expect.any(String),
   }));
+  expect(api.acceptTaskProposal.mock.calls[0]![3]).not.toHaveProperty("response");
   expect(api.handle).not.toHaveBeenCalled();
 });
 

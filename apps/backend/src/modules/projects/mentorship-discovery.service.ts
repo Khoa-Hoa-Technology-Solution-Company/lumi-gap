@@ -253,7 +253,7 @@ function readSupportMeta(raw: unknown) {
   const communicationMode = typeof obj.communicationMode === "string" && obj.communicationMode.trim() ? obj.communicationMode.trim() : undefined;
   const note = typeof obj.note === "string" && obj.note.trim() ? obj.note.trim() : undefined;
   const maxActiveProjects = typeof obj.maxActiveProjects === "number" && Number.isInteger(obj.maxActiveProjects) && obj.maxActiveProjects > 0
-    ? obj.maxActiveProjects
+    ? Math.min(obj.maxActiveProjects, 10)
     : null;
   return { enabled: obj.enabled === true, types, preferredTopics, preferredTopicIds, preferredRoles, expectedFrequency, expectedDuration, communicationMode, note, maxActiveProjects };
 }
@@ -316,13 +316,15 @@ export const mentorshipDiscoveryService = {
       (
         SELECT COUNT(DISTINCT mr_live.project_id)::int
         FROM mentor_relationships mr_live
-        JOIN projects pr_live ON pr_live.id = mr_live.project_id AND pr_live.deleted_at IS NULL
+        JOIN projects pr_live ON pr_live.id = mr_live.project_id
+          AND pr_live.deleted_at IS NULL
+          AND pr_live.status NOT IN ('COMPLETED', 'ARCHIVED')
         WHERE mr_live.mentor_user_id = u.id AND mr_live.status = 'ACTIVE'
       ) AS active_project_count,
       CASE
         WHEN jsonb_typeof(p.support_availability->'maxActiveProjects') = 'number'
           AND (p.support_availability->>'maxActiveProjects') ~ '^[1-9][0-9]*$'
-        THEN (p.support_availability->>'maxActiveProjects')::int
+        THEN LEAST((p.support_availability->>'maxActiveProjects')::int, 10)
         ELSE NULL
       END AS max_active_projects,
       ${hasProjectRelationExpr} AS has_project_relation,
@@ -340,8 +342,8 @@ export const mentorshipDiscoveryService = {
     if (query.availability === "accepting") {
       conditions.push(
         hasExplicitSearch
-          ? Prisma.sql`(max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation`
-          : Prisma.sql`(max_active_projects IS NULL OR active_project_count < max_active_projects) AND NOT has_project_relation AND cooldown_until IS NULL`,
+          ? Prisma.sql`active_project_count < COALESCE(max_active_projects, 10) AND NOT has_project_relation`
+          : Prisma.sql`active_project_count < COALESCE(max_active_projects, 10) AND NOT has_project_relation AND cooldown_until IS NULL`,
       );
     }
     if (query.q && !exactEmail) conditions.push(Prisma.sql`(full_name ILIKE ${pattern(query.q)} OR institution ILIKE ${pattern(query.q)} OR position_title ILIKE ${pattern(query.q)} OR EXISTS(SELECT 1 FROM unnest(areas||interests||specializations||skills||methods||keywords) t WHERE t ILIKE ${pattern(query.q)}) OR EXISTS(
@@ -469,9 +471,10 @@ export const mentorshipDiscoveryService = {
       const pendingMatch = pendingByMentor.get(r.id);
       const activeMatch = activeMentorIds.has(r.id);
       const activeProjectCount = Number(r.active_project_count ?? 0);
-      const maxActiveProjects = r.max_active_projects ?? supportMeta.maxActiveProjects;
-      const remainingSlots = maxActiveProjects !== null ? Math.max(0, maxActiveProjects - activeProjectCount) : null;
-      const capacityReached = maxActiveProjects !== null && activeProjectCount >= maxActiveProjects;
+      const configuredCap = r.max_active_projects ?? supportMeta.maxActiveProjects;
+      const maxActiveProjects = configuredCap !== null ? Math.min(configuredCap, 10) : 10;
+      const remainingSlots = Math.max(0, maxActiveProjects - activeProjectCount);
+      const capacityReached = activeProjectCount >= maxActiveProjects;
       const cooldownUntilDate = r.cooldown_until ? new Date(r.cooldown_until) : null;
       const inCooldown = Boolean(cooldownUntilDate && cooldownUntilDate.getTime() > Date.now() && !activeMatch && !pendingMatch);
       const cooldownUntil = inCooldown && cooldownUntilDate ? cooldownUntilDate.toISOString() : undefined;
@@ -582,10 +585,21 @@ export const mentorshipDiscoveryService = {
             : [],
         ))
       : [];
+    // When no lecturer directly matches the project's taxonomy yet, fall back to
+    // currently accepting eligible lecturers (ranked by support types / methods / skills)
+    // so the discovery view never dead-ends on an empty list when mentors exist.
+    const fallbackAvailable = automaticSuggestions && suggested.length === 0
+      ? rankMentorAcademicCandidates(project!.id, enriched.flatMap(entry =>
+          entry.academicRelevance?.eligibleForSuggestion
+            ? [{ ...entry, publicLecturerId: entry.dto._id, relevance: entry.academicRelevance }]
+            : [],
+        ))
+      : [];
+    const automaticResults = suggested.length > 0 ? suggested : fallbackAvailable;
     const selected = automaticSuggestions
-      ? suggested.slice(offset, offset + meta.pageSize)
+      ? automaticResults.slice(offset, offset + meta.pageSize)
       : enriched.slice(offset, offset + meta.pageSize);
-    const responseCount = automaticSuggestions ? suggested.length : totalCount;
+    const responseCount = automaticSuggestions ? automaticResults.length : totalCount;
 
     // Load up to 5 hydrated public representative publications for the selected page only
     // so students can evaluate each mentor's actual research work in detail.

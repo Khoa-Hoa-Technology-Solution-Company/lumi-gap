@@ -94,11 +94,12 @@ export function MentoringSettingsDrawer({
   const activeCount = pref?.activeProjectCount ?? 0;
   const parsedMaxPreview = maxLimit.trim() === "" ? null : Number(maxLimit.trim());
   const validMaxPreview =
-    parsedMaxPreview !== null && Number.isInteger(parsedMaxPreview) && parsedMaxPreview >= 1 && parsedMaxPreview <= 20
+    parsedMaxPreview !== null && Number.isInteger(parsedMaxPreview) && parsedMaxPreview >= 1 && parsedMaxPreview <= 10
       ? parsedMaxPreview
       : null;
-  const previewRemainingSlots = validMaxPreview !== null ? Math.max(0, validMaxPreview - activeCount) : null;
-  const previewCapacityReached = validMaxPreview !== null && activeCount >= validMaxPreview;
+  const effectiveMaxPreview = validMaxPreview ?? 10;
+  const previewRemainingSlots = Math.max(0, effectiveMaxPreview - activeCount);
+  const previewCapacityReached = activeCount >= effectiveMaxPreview;
 
   const extraCustomTopics = useMemo(
     () =>
@@ -159,12 +160,8 @@ export function MentoringSettingsDrawer({
     setErrorMessage(null);
     const trimmedMax = maxLimit.trim();
     const parsedMax = trimmedMax === "" ? null : Number(trimmedMax);
-    if (parsedMax !== null && (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 20)) {
-      setErrorMessage(
-        isVi
-          ? "Giới hạn nhóm trên LumiGap phải là số nguyên từ 1 đến 20 (hoặc để trống nếu chưa đặt)."
-          : "LumiGap group limit must be a whole number from 1 to 20 (or blank if unset).",
-      );
+    if (parsedMax !== null && (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 10)) {
+      setErrorMessage(t("mentoringCapacity.limitError"));
       return;
     }
 
@@ -268,9 +265,7 @@ export function MentoringSettingsDrawer({
 
             {accepting && previewCapacityReached ? (
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-5 text-amber-900 dark:text-amber-200">
-                {isVi
-                  ? `Bạn đang hướng dẫn ${activeCount}/${validMaxPreview} nhóm theo giới hạn hiện tại. Tăng giới hạn hoặc hoàn thành một nhóm để mở lại trạng thái tiếp nhận.`
-                  : `You are mentoring ${activeCount}/${validMaxPreview} teams under your current limit. Increase the limit or complete a team to reopen effective availability.`}
+                {t("mentoringCapacity.reachedBanner", { active: activeCount, limit: effectiveMaxPreview })}
               </div>
             ) : null}
           </section>
@@ -282,37 +277,27 @@ export function MentoringSettingsDrawer({
                 {isVi ? "Khả năng tiếp nhận" : "Mentoring capacity"}
               </h3>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {isVi
-                  ? `Đang hướng dẫn ${activeCount} nhóm trên LumiGap · ${
-                      validMaxPreview !== null
-                        ? `Còn nhận thêm: ${previewRemainingSlots} nhóm`
-                        : "Chưa cung cấp giới hạn"
-                    }. Giảm giới hạn không bao giờ xóa nhóm đang hướng dẫn.`
-                  : `Currently mentoring ${activeCount} team(s) on LumiGap · ${
-                      validMaxPreview !== null
-                        ? `Remaining slots: ${previewRemainingSlots}`
-                        : "Limit not provided"
-                    }. Lowering your limit never removes active teams.`}
+                {t("mentoringCapacity.summary", { active: activeCount, limit: effectiveMaxPreview, remaining: previewRemainingSlots })}
               </p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor={maxLimitId} className="block text-xs font-medium text-foreground">
-                  {isVi ? "Giới hạn nhóm trên LumiGap (1–20)" : "LumiGap team limit (1–20)"}
+                  {t("mentoringCapacity.limitLabel")}
                 </label>
                 <Input
                   id={maxLimitId}
                   type="number"
                   min={1}
-                  max={20}
+                  max={10}
                   value={maxLimit}
                   onChange={e => setMaxLimit(e.target.value)}
-                  placeholder={isVi ? "Chưa cung cấp giới hạn" : "Not provided"}
+                  placeholder={t("mentoringCapacity.limitPlaceholder")}
                   className="h-9 text-sm tabular-nums"
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  {isVi ? "Để trống nếu bạn chưa muốn đặt giới hạn cụ thể." : "Leave blank if you do not want a fixed cap."}
+                  {t("mentoringCapacity.limitHint")}
                 </p>
               </div>
 

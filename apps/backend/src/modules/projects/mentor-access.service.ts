@@ -1433,7 +1433,7 @@ export const mentorAccessService = {
   },
   async acceptTaskProposal(project: string, actor: string, id: string, feedbackId: string, input: z.infer<typeof schemas.acceptTaskProposalSchema>): Promise<AcceptMentorTaskProposalResult> {
     const result = await withWorkspace(project, actor, { write: true, accounts: input.assigneeId ? [input.assigneeId] : [] }, async c => {
-      if (!c.role) throw AppError.forbidden("Chỉ thành viên nhóm dự án được tiếp nhận đề xuất công việc");
+      if (c.role !== "OWNER") throw AppError.forbidden("Chỉ chủ dự án được tiếp nhận công việc chung thay mặt nhóm");
       writable(c);
       const row = await scopedAccess(c, id, true);
       const feedback = await c.tx.mentorFeedback.findFirst({ where: { id: feedbackId, accessId: id, projectId: c.project.id, replyToId: null } });

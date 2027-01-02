@@ -280,3 +280,13 @@ it.each([
   expect(host.querySelectorAll('.project-chat-message[data-grouped="true"]')).toHaveLength(groupedCount);
   expect(host.querySelectorAll(".project-chat-message time")).toHaveLength(2);
 });
+
+it("resolves and opens a project's conversation when navigated with projectId alone from Mentored Projects", async () => {
+  await mount(<MentorChatInbox actorId="mentor-1" />, `/mentor-workspace?view=messages&projectId=${projectId}`);
+  await tick();
+
+  expect(inboxApi.messages).toHaveBeenCalledWith({ projectId }, expect.anything());
+  expect(host.querySelector(".mentor-inbox-detail-header")?.textContent).toContain("LumiGap Research");
+  expect(host.querySelector('.mentor-inbox-row[aria-current="page"]')).not.toBeNull();
+  expect(host.querySelector(".mentor-message-chat")).not.toBeNull();
+});

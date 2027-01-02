@@ -398,10 +398,10 @@ it("uses server-side project filters, accurate facets, sort, canChat guard, read
   expect(host.textContent).not.toContain("All caught up");
   expect(host.textContent).toContain("View team");
 
-  // Chat requires an explicit permission and an active project.
-  const chatLinks = [...host.querySelectorAll<HTMLAnchorElement>("a")].filter(a => a.getAttribute("href")?.includes("tab=chat"));
-  expect(chatLinks).toHaveLength(1);
-  expect(chatLinks[0]!.getAttribute("href")).toContain("projectId=project");
+  // Chat requires an explicit permission and an active project, and opens the unified Messages inbox for that project.
+  const chatLinks = [...host.querySelectorAll<HTMLAnchorElement>("a")].filter(a => a.getAttribute("href")?.includes("view=messages"));
+  expect(chatLinks.some(link => link.getAttribute("href") === "/mentor-workspace?view=messages&projectId=project")).toBe(true);
+  expect(chatLinks.filter(link => link.getAttribute("href")?.includes("projectId="))).toHaveLength(1);
 
   // Clicking "Needs action" triggers server-side projectFilter=ATTENTION and resets page to 1
   const needsActionTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.includes("Needs attention"))!;
@@ -550,7 +550,7 @@ it("keeps group actions stable for zero, one and multiple items, while distingui
   expect(cards[2]!.querySelectorAll('.mentor-project-work-link:not(.mentor-project-waiting-link)')).toHaveLength(1);
   expect(cards[2]!.textContent).toContain("3 items to handle");
   expect(cards[2]!.textContent).toContain("2 waiting for the team");
-  expect(host.querySelectorAll('a[href*="tab=chat"]')).toHaveLength(1);
+  expect(host.querySelectorAll('a[href*="view=messages&projectId="]')).toHaveLength(1);
   const waiting = cards[0]!.querySelector<HTMLAnchorElement>(".mentor-project-waiting-link")!;
   expect(waiting.getAttribute("aria-label")).toContain("Research team 0");
   await act(async () => waiting.click());

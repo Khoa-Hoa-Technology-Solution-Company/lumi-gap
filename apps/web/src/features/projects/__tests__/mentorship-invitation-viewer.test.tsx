@@ -10,7 +10,14 @@ import { MentorshipInvitationViewer } from "../components/mentorship-invitation-
 const mocks = vi.hoisted(() => ({ detail: vi.fn(), respond: vi.fn(), messagePage: vi.fn(), sendMessage: vi.fn(), actor: "owner" }));
 vi.mock("../api/academic-support.api", () => ({ academicSupportApi: { requestDetail: mocks.detail, respond: mocks.respond, messagePage: mocks.messagePage, sendMessage: mocks.sendMessage } }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: Object.assign((select: any) => select({ user: { id: mocks.actor } }), { getState: () => ({ user: { id: mocks.actor } }) }) }));
-vi.mock("@/i18n", () => ({ useI18n: () => ({ t: (key: string) => (supervisorInvitationEn as Record<string, string>)[key] ?? key }) }));
+vi.mock("@/i18n", () => ({
+  useI18n: () => ({
+    t: (key: string, values?: Record<string, unknown>) => {
+      const template = (supervisorInvitationEn as Record<string, string>)[key] ?? key;
+      return values ? template.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values[name] ?? "")) : template;
+    },
+  }),
+}));
 const item: MentorshipRequest = {
   kind: "REQUEST", id: "request", projectId: "project", viewer: "SENDER", direction: "PROJECT_TO_LECTURER", status: "PENDING", mentorRole: "UNASSIGNED", createdAt: "2026-11-18T10:00:00Z", updatedAt: "2026-11-18T10:00:00Z",
   mentorUser: { _id: "mentor", fullName: "Lecturer recipient" }, requestedBy: { _id: "owner", fullName: "Frozen sender" },
@@ -120,7 +127,7 @@ it("requires explicit confirmation before declining a recipient's pending invita
 });
 
 
-it.each(["EXPERIMENT_DESIGN", "Góp ý hồ sơ đạo đức nghiên cứu"].flatMap(support => ["CAN_SUPPORT", "NEEDS_DISCUSSION", "OUTSIDE_SCOPE"].map(response => ({ support, response }))))("saves $response for $support only through explicit lecturer acceptance", async ({ support, response }) => {
+it.each(["EXPERIMENT_DESIGN", "Góp ý hồ sơ đạo đức nghiên cứu"].flatMap(support => ["CAN_SUPPORT", "NEEDS_DISCUSSION"].map(response => ({ support, response }))))("saves $response for $support only through explicit lecturer acceptance", async ({ support, response }) => {
   mocks.actor = "mentor";
   const recipient = structuredClone(item);
   recipient.viewer = "RECIPIENT";
@@ -131,19 +138,48 @@ it.each(["EXPERIMENT_DESIGN", "Góp ý hồ sơ đạo đức nghiên cứu"].fl
   expect(document.body.textContent).toContain("Choices are saved when you accept");
   expect(document.body.textContent).not.toContain(`supervisor.support.${support}`);
   if (support !== "EXPERIMENT_DESIGN") expect(document.body.textContent).toContain(support);
-  const label = { CAN_SUPPORT: "Can support", NEEDS_DISCUSSION: "Needs discussion", OUTSIDE_SCOPE: "Outside scope" }[response]!;
+  const label = { CAN_SUPPORT: "Can support", NEEDS_DISCUSSION: "Needs discussion" }[response]!;
   await act(async () => button(label)!.click());
   expect(mocks.respond).not.toHaveBeenCalled();
   await act(async () => button("Accept supervision")!.click());
   await tick();
   expect(mocks.respond).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("Selected support scope (1/1)");
-  await act(async () => button("Confirm acceptance")!.click());
+  const confirmBtn = button("Confirm acceptance")!;
+  expect(confirmBtn.disabled).toBe(false);
+  await act(async () => confirmBtn.click());
   await tick();
   expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({ id: "request" }), "accept", "", [expect.objectContaining({ needId: `support-${support.toLowerCase()}`, response })]);
 });
 
-it("warns inside the accept confirmation dialog when scope items exist but none are selected", async () => {
+it("saves OUTSIDE_SCOPE alongside a supported item when all scope items are answered", async () => {
+  mocks.actor = "mentor";
+  const recipient = structuredClone(item);
+  recipient.viewer = "RECIPIENT";
+  recipient.actions = { ...item.actions, accept: true, decline: true, cancel: false };
+  recipient.dossier!.expectations.supportAreas = ["EXPERIMENT_DESIGN", "Góp ý hồ sơ đạo đức nghiên cứu"];
+  mocks.detail.mockResolvedValue(recipient);
+  await mount();
+
+  const canSupportButtons = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(b => b.textContent === "Can support");
+  const outsideScopeButtons = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(b => b.textContent === "Outside scope");
+  await act(async () => canSupportButtons[0]!.click());
+  await act(async () => outsideScopeButtons[1]!.click());
+  await act(async () => button("Accept supervision")!.click());
+  await tick();
+
+  expect(document.body.textContent).toContain("Selected support scope (2/2)");
+  const confirmBtn = button("Confirm acceptance")!;
+  expect(confirmBtn.disabled).toBe(false);
+  await act(async () => confirmBtn.click());
+  await tick();
+  expect(mocks.respond).toHaveBeenCalledWith(expect.objectContaining({ id: "request" }), "accept", "", [
+    expect.objectContaining({ needId: "support-experiment_design", response: "CAN_SUPPORT" }),
+    expect.objectContaining({ needId: "support-góp ý hồ sơ đạo đức nghiên cứu", response: "OUTSIDE_SCOPE" }),
+  ]);
+});
+
+it("blocks acceptance when scope items are unanswered or all marked outside scope", async () => {
   mocks.actor = "mentor";
   const recipient = structuredClone(item);
   recipient.viewer = "RECIPIENT";
@@ -152,10 +188,35 @@ it("warns inside the accept confirmation dialog when scope items exist but none 
   mocks.detail.mockResolvedValue(recipient);
   await mount();
 
+  // 0/2 selected -> blocked
   await act(async () => button("Accept supervision")!.click());
   await tick();
+  expect(document.body.textContent).toContain("No support scope items selected yet (0/2)");
+  expect(button("Confirm acceptance")!.disabled).toBe(true);
+  await act(async () => button("Confirm acceptance")!.click());
   expect(mocks.respond).not.toHaveBeenCalled();
-  expect(document.body.textContent).toContain("No support scope items selected yet (2 items will remain open for discussion)");
+
+  await act(async () => button("Go back to select scope")!.click());
+  await tick();
+
+  // 1/2 selected -> still blocked
+  const outsideButtons = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(b => b.textContent === "Outside scope");
+  await act(async () => outsideButtons[0]!.click());
+  await act(async () => button("Accept supervision")!.click());
+  await tick();
+  expect(document.body.textContent).toContain("You have selected 1/2 support scope items (1 remaining)");
+  expect(button("Confirm acceptance")!.disabled).toBe(true);
+
+  await act(async () => button("Go back to select scope")!.click());
+  await tick();
+
+  // 2/2 all OUTSIDE_SCOPE -> blocked
+  await act(async () => outsideButtons[1]!.click());
+  await act(async () => button("Accept supervision")!.click());
+  await tick();
+  expect(document.body.textContent).toContain("All 2 support scope items are marked “Outside scope”");
+  expect(button("Confirm acceptance")!.disabled).toBe(true);
+  expect(mocks.respond).not.toHaveBeenCalled();
 });
 
 it("navigates four invitation workspace tabs, displays consented team profiles with factual skills only, and prefills private clarification from Team CTA", async () => {

@@ -275,10 +275,7 @@ function MentorProjects({
               mentorWorkspaceDestination(`/projects/${encodeURIComponent(project.id)}`),
               returnTo,
             );
-            const chatHref = withMentorWorkReturn(
-              mentorWorkspaceDestination(`/projects/${encodeURIComponent(project.id)}?tab=chat&channel=mentors`),
-              returnTo,
-            );
+            const chatHref = `/mentor-workspace?${new URLSearchParams({ view: "messages", projectId: project.id })}`;
             const updatedDateText = new Date(project.updatedAt).toLocaleDateString(language);
             const stageLabel = project.researchStage
               ? t("mentorWorkspace.stageLabel", { stage: t(`mentorWorkspace.stage.${project.researchStage}`) })
